@@ -7,9 +7,11 @@ rem only inside the Git Bash environment, not in the system PATH used by
 rem double-click launches.
 if exist "%ProgramFiles%\Git\cmd\git.exe" set "PATH=%PATH%;%ProgramFiles%\Git\cmd"
 
-rem Commit all changes (added/modified/renamed; deleted files are skipped).
-rem Directory changes count as the directory itself, without listing its files.
-rem Commit message = file basenames (no path), separated by spaces.
+rem Commit all changes (added/modified/renamed/deleted). Directory changes
+rem count as the directory itself, without listing its files. Deleted files
+rem are committed too, but stay out of the commit message. Commit message =
+rem file basenames (no path) separated by spaces; when the commit contains
+rem only deletions the message falls back to "-".
 
 rem Pass core.quotepath=false via env vars: inside for /f backquoted commands
 rem the "=" in key=value gets split off and git would take "false" as a command.
@@ -24,6 +26,7 @@ rem via --pathspec-from-file (git >= 2.26).
 set "MSGFILE=%TEMP%\tanglvshuyi_commit_msg.txt"
 set "PSFILE=%TEMP%\tanglvshuyi_commit_paths.txt"
 set "MSG="
+set "ANY="
 
 rem Pin the console code page to UTF-8 so the for /f capture, the file writes
 rem and git all use one single encoding, whatever console the bat runs in.
@@ -35,16 +38,17 @@ for /f "usebackq delims=" %%L in (`git status --porcelain`) do (
     set "LINE=%%L"
     set "ST=!LINE:~0,2!"
     set "FP=!LINE:~3!"
+    if not "!FP: -> =!"=="!FP!" set "FP=!FP:* -> =!"
+    if "!FP:~-1!"=="/" set "FP=!FP:~0,-1!"
+    >>"%PSFILE%" echo !FP!
+    set "ANY=1"
     if not "!ST:~0,1!"=="D" if not "!ST:~1,1!"=="D" (
-        if not "!FP: -> =!"=="!FP!" set "FP=!FP:* -> =!"
-        if "!FP:~-1!"=="/" set "FP=!FP:~0,-1!"
-        >>"%PSFILE%" echo !FP!
         for %%f in ("!FP!") do set "NAME=%%~nxf"
         if not defined MSG (set "MSG=!NAME!") else set "MSG=!MSG! !NAME!"
     )
 )
 
-if not defined MSG (
+if not defined ANY (
     echo Nothing to commit.
     del "%PSFILE%"
     pause
@@ -52,7 +56,7 @@ if not defined MSG (
 )
 
 git add --pathspec-from-file="%PSFILE%"
->"!MSGFILE!" echo !MSG!
+if defined MSG (>"!MSGFILE!" echo !MSG!) else (>"!MSGFILE!" echo -)
 git commit -F "!MSGFILE!" --pathspec-from-file="%PSFILE%"
 del "%MSGFILE%"
 del "%PSFILE%"
