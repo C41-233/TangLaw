@@ -25,6 +25,10 @@ set "MSGFILE=%TEMP%\tanglvshuyi_commit_msg.txt"
 set "PSFILE=%TEMP%\tanglvshuyi_commit_paths.txt"
 set "MSG="
 
+rem Pin the console code page to UTF-8 so the for /f capture, the file writes
+rem and git all use one single encoding, whatever console the bat runs in.
+rem (The bat itself is pure ASCII, so the code page change cannot break it.)
+chcp 65001 > "%PSFILE%"
 break > "%PSFILE%"
 
 for /f "usebackq delims=" %%L in (`git status --porcelain`) do (
