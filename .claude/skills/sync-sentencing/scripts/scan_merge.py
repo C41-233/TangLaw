@@ -1,10 +1,11 @@
 ﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""scan_merge.py — 按 config/情节合并配置.txt 扫描投影中尚可合并的行。
+"""scan_merge.py — 扫描投影中尚可合并的行（两段校验）。
 
 只读，不修改任何文件。用于回答"按现行合并口径，目前是否还有可合并内容"，
-也是合并口径变更后的全库复核手段（输出"未发现可合并内容"即合规）。
+也是合并口径变更后的全库复核手段（两段均输出"未发现…即合规"）。
 
+第一段（情节合并）：按 config/情节合并配置.txt 的 [合并] 规则（A => B）。
 扫描范围：src/附录/4-量刑表、src/附录/5-尊卑相犯。
 （3-罪刑表为简表/word 引用，无后果行；src/释义/量刑表 是基准，不参与折叠。）
 
@@ -13,6 +14,12 @@ A => B 生效前提（与配置文件说明一致）：
   2. 4-量刑表 同文件即同刑罚级；5-尊卑相犯 要求法定刑相同；
   3. B 行实际存在，且 B 行手段集覆盖 A 行手段集（手段前缀不变）；
   4. "用汤、火伤人" 行名按原子代表行处理，不拆分。
+
+第二段（同客体合并校验，2026-12-07 起内置，替代此前临时脚本）：skill
+「同一主体多行合并」客体键的复核——src/附录/4-量刑表 内 殴打/过失杀伤 行，
+同一刑罚级文件里 客体+十恶+法条 相同仍拆多行的组即未并
+（标记（斗殴/故殴/无）、后果情形、X 主体差异均不阻止合并；
+其他罪行不归此合并惯例，不扫）。
 
 用法：
   python scan_merge.py [--root <仓库根>]
@@ -115,6 +122,59 @@ def xblocks(lines):
     return out
 
 
+# 格内换行的字面形式（两个字符：反斜杠 + n，非真实换行）
+NL = "\\" + "n"
+
+# 同客体合并校验覆盖的罪行（合并惯例所辖罪名块；其余罪行不扫）
+KEBI_ZUI = ("殴打", "过失杀伤")
+
+
+def extract_kehu(seg):
+    """情形段 -> 客体：剥首部（标记）/（X犯）括号与尾部（后果）括号。"""
+    s = seg.strip()
+    while s.startswith("（"):
+        j = s.find("）")
+        if j < 0:
+            break
+        inner = s[1:j]
+        if inner.endswith("犯") or inner in ("斗殴", "故殴", "殴打"):
+            s = s[j + 1:]
+        else:
+            break
+    if s.endswith("）"):
+        j = s.rfind("（")
+        if j > 0:
+            s = s[:j]
+    return s
+
+
+def scan_kebi_file(path, rel, out):
+    """同客体合并校验：4-量刑表（殴打/过失杀伤）内，同文件里 客体+十恶+法条
+    相同仍拆多行的组即未并，逐组产出一条可读清单。"""
+    lines = [l.rstrip("\r\n") for l in path.read_text(encoding="utf-8-sig").splitlines()]
+    groups = {}
+    for idx, l in enumerate(lines):
+        cs = cells(l)
+        if len(cs) != 4:
+            continue
+        zui = ZUI_NORM.get(cs[0])
+        if zui not in KEBI_ZUI:
+            continue
+        for seg in cs[1].split(NL):
+            seg = seg.strip()
+            if not seg:
+                continue
+            groups.setdefault((zui, extract_kehu(seg), cs[2], cs[3]), []).append((idx, seg))
+    for (zui, kehu, shie, ft), rows in groups.items():
+        byrow = {}
+        for idx, seg in rows:
+            byrow.setdefault(idx, []).append(seg)
+        if len(byrow) < 2:
+            continue
+        detail = "｜".join(f"L{idx + 1}「{NL.join(byrow[idx])}」" for idx in sorted(byrow))
+        out.append(f"4-量刑表[{path.stem}] {zui} 客体={kehu} {shie}@{ft}：{len(byrow)} 行未并 — {detail}")
+
+
 def scan_file(path, rel, pairs, is_l4, findings):
     lines = [l.rstrip("\r\n") for l in path.read_text(encoding="utf-8-sig").splitlines()]
     level = path.stem if is_l4 else ""
@@ -190,12 +250,25 @@ def main():
     for path in sorted(l5.rglob("*.xml")):
         scan_file(path, str(path.relative_to(root)), pairs, False, findings)
 
+    # 第二段：同客体合并校验（4-量刑表 殴打/过失杀伤）
+    kebi = []
+    for path in sorted(l4.rglob("*.xml")):
+        scan_kebi_file(path, str(path.relative_to(root)), kebi)
+
     if findings:
         print(f"发现 {len(findings)} 处可合并：")
         for f in sorted(findings):
             print(" ", f)
     else:
         print("未发现可合并内容")
+
+    print()
+    if kebi:
+        print(f"发现 {len(kebi)} 组同客体同键未并组（十恶、法条相等应并）：")
+        for f in kebi:
+            print(" ", f)
+    else:
+        print("未发现同客体同键未并组")
 
 
 if __name__ == "__main__":
