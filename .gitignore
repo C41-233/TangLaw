@@ -3,3 +3,5 @@ obj
 bin
 .zcode/
 AGENTS.md
+*.pyc
+__pycache__/
