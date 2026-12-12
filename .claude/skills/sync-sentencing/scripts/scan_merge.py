@@ -130,7 +130,8 @@ KEBI_ZUI = ("殴打", "过失杀伤")
 
 
 def extract_kehu(seg):
-    """情形段 -> 客体：剥首部（标记）/（X犯）括号与尾部（后果）括号。"""
+    """情形段 -> 客体：剥首部（标记）/（X犯）括号，再以首个「（」截断取客体
+    （兼容嵌套括号形如 同居继父（（用器物）致血…）——单层 rfind 剥壳会错位）。"""
     s = seg.strip()
     while s.startswith("（"):
         j = s.find("）")
@@ -141,11 +142,8 @@ def extract_kehu(seg):
             s = s[j + 1:]
         else:
             break
-    if s.endswith("）"):
-        j = s.rfind("（")
-        if j > 0:
-            s = s[:j]
-    return s
+    j = s.find("（")
+    return s[:j] if j >= 0 else s
 
 
 def scan_kebi_file(path, rel, out):
