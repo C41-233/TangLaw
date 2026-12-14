@@ -32,6 +32,7 @@ internal partial class Transformer
         TransformLaw();
         TransformSrc();
         TransformWord(doc.DocumentElement);
+        TransformToc(doc.DocumentElement);
         TransformContainer();
     }
 
@@ -147,6 +148,103 @@ internal partial class Transformer
             }
 
             Replace(node, word);
+        }
+    }
+
+    // <toc/>：在此处插入本页目录；目录由页内 h2-h6 生成，点击跳转到对应标题
+    private static void TransformToc(XmlElement root)
+    {
+        var tocs = new List<XmlElement>();
+        foreach (XmlElement node in root.SelectNodes(".//toc"))
+        {
+            tocs.Add(node);
+        }
+        if (tocs.Count == 0)
+        {
+            return;
+        }
+
+        // 为全页 h2-h6 分配层级编号锚点 id，并按文档序记录目录项
+        var counters = new int[7]; // counters[level]：该级当前序号，上级推进时下级清零
+        var items = new List<(int Level, string Id, string Text)>();
+        foreach (XmlElement heading in root.SelectNodes(".//h2|.//h3|.//h4|.//h5|.//h6"))
+        {
+            var level = heading.Name[1] - '0';
+            counters[level]++;
+            for (var i = level + 1; i <= 6; i++)
+            {
+                counters[i] = 0;
+            }
+            var id = "toc-" + string.Join("-", counters[2..(level + 1)]);
+            heading.SetAttribute("id", id);
+            items.Add((level, id, System.Net.WebUtility.HtmlEncode(heading.InnerText.Trim())));
+        }
+
+        // 页面没有标题时目录无从生成，直接移除标记
+        var inner = "";
+        if (items.Count > 0)
+        {
+            // 生成嵌套列表：h2 为最外层条目，层级越深列表越靠里
+            var html = new StringBuilder("<ul>");
+            var prev = 1;
+            var open = false;
+            foreach (var item in items)
+            {
+                var depth = item.Level - 1;
+                if (open)
+                {
+                    if (depth > prev)
+                    {
+                        // 跳级：在上一条目内补开子列表
+                        for (var i = prev; i < depth; i++)
+                        {
+                            html.Append("<ul>");
+                        }
+                    }
+                    else
+                    {
+                        html.Append("</li>");
+                        for (var i = depth; i < prev; i++)
+                        {
+                            html.Append("</ul></li>");
+                        }
+                    }
+                }
+                else
+                {
+                    // 首条目即跳级：补开缺失的父级列表
+                    for (var i = 1; i < depth; i++)
+                    {
+                        html.Append("<ul>");
+                    }
+                }
+                prev = depth;
+                html.Append($"<li><a href=\"#{item.Id}\">{item.Text}</a>");
+                open = true;
+            }
+            if (open)
+            {
+                html.Append("</li>");
+                for (var i = 1; i < prev; i++)
+                {
+                    html.Append("</ul></li>");
+                }
+            }
+            html.Append("</ul>");
+            inner = html.ToString();
+        }
+
+        foreach (var toc in tocs)
+        {
+            if (inner.Length == 0)
+            {
+                Remove(toc);
+                continue;
+            }
+            var nav = toc.OwnerDocument.CreateElement("nav");
+            nav.SetAttribute("class", "toc");
+            nav.InnerXml = inner;
+            toc.ParentNode.ReplaceChild(nav, toc);
         }
     }
 
