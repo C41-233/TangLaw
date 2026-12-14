@@ -9,10 +9,11 @@ if exist "%ProgramFiles%\Git\cmd\git.exe" set "PATH=%PATH%;%ProgramFiles%\Git\cm
 
 rem Commit all changes (added/modified/renamed/deleted). Directory changes
 rem count as the directory itself, without listing its files. Deleted files
-rem are committed too, but stay out of the commit message. Commit message =
-rem file basenames (no path) separated by spaces; when the commit contains
-rem only deletions the message falls back to "-". Python bytecode caches
-rem (*.pyc files and __pycache__ directories) are never committed.
+rem and everything under docs/ are committed too, but stay out of the commit
+rem message. Commit message = file basenames (no path) separated by spaces;
+rem when the message would otherwise be empty it falls back to "-". Python
+rem bytecode caches (*.pyc files and __pycache__ directories) are never
+rem committed at all.
 
 rem Pass core.quotepath=false via env vars: inside for /f backquoted commands
 rem the "=" in key=value gets split off and git would take "false" as a command.
@@ -45,7 +46,7 @@ for /f "usebackq delims=" %%L in (`git status --porcelain`) do (
     if /i not "!NAME:~-4!"==".pyc" if not "!NAME!"=="__pycache__" (
         >>"%PSFILE%" echo !FP!
         set "ANY=1"
-        if not "!ST:~0,1!"=="D" if not "!ST:~1,1!"=="D" (
+        if not "!ST:~0,1!"=="D" if not "!ST:~1,1!"=="D" if not "!FP:~0,5!"=="docs/" (
             if not defined MSG (set "MSG=!NAME!") else set "MSG=!MSG! !NAME!"
         )
     )
