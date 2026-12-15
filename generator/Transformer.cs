@@ -152,7 +152,7 @@ internal partial class Transformer
     }
 
     // <toc/>：在此处插入本页目录；目录由页内 h2-h6 生成，点击跳转到对应标题。
-    // 同时为根层级 h2-h4 生成标题序号：h2 中文序号＋空格（一 十 十一…无上限，复用 Chinese.Parse）、h3 数字＋空格（1 2…）、h4「（1）」；
+    // 同时为根层级 h2-h4 生成标题序号：h2 中文序号（一、十、十一…无上限，复用 Chinese.Parse）、h3「1、」、h4「（1）」；
     // 作用域内只有一个则不编号；h4 无 h3 时就近上探归 h2 块；h5/h6 不编号。
     private static void TransformToc(XmlElement root)
     {
@@ -237,11 +237,11 @@ internal partial class Transformer
                     string prefix;
                     if (level == 2)
                     {
-                        prefix = Chinese.Parse(serial) + " ";
+                        prefix = Chinese.Parse(serial) + "、";
                     }
                     else if (level == 3)
                     {
-                        prefix = serial + " ";
+                        prefix = serial + "、";
                     }
                     else
                     {
