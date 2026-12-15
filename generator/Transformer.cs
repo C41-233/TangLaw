@@ -151,99 +151,167 @@ internal partial class Transformer
         }
     }
 
-    // <toc/>：在此处插入本页目录；目录由页内 h2-h6 生成，点击跳转到对应标题
+    // <toc/>：在此处插入本页目录；目录由页内 h2-h6 生成，点击跳转到对应标题。
+    // 同时为根层级 h2-h4 生成标题序号：h2 中文「一、」～「十、」（超十报错）、h3「1、」、h4「（1）」；
+    // 作用域内只有一个则不编号；h4 无 h3 时就近上探归 h2 块；h5/h6 不编号。
     private static void TransformToc(XmlElement root)
     {
+        // 收集根层级的 h2-h6（标题仅出现在根位置）
+        var headings = new List<XmlElement>();
+        foreach (XmlNode node in root.ChildNodes)
+        {
+            if (node is XmlElement element && element.Name.Length == 2 && element.Name[0] == 'h'
+                && element.Name[1] >= '2' && element.Name[1] <= '6')
+            {
+                headings.Add(element);
+            }
+        }
+
         var tocs = new List<XmlElement>();
         foreach (XmlElement node in root.SelectNodes(".//toc"))
         {
             tocs.Add(node);
         }
-        if (tocs.Count == 0)
+
+        if (headings.Count == 0)
         {
+            // 页面没有标题：目录无从生成，仅移除标记
+            foreach (var toc in tocs)
+            {
+                Remove(toc);
+            }
             return;
         }
 
-        // 为全页 h2-h6 分配层级编号锚点 id，并按文档序记录目录项
-        var counters = new int[7]; // counters[level]：该级当前序号，上级推进时下级清零
-        var items = new List<(int Level, string Id, string Text)>();
-        foreach (XmlElement heading in root.SelectNodes(".//h2|.//h3|.//h4|.//h5|.//h6"))
+        // 逐块划归作用域：h2 整页一块；h3 归所在 h2 块；h4 就近上探（有 h3 归 h3 块，无 h3 归 h2 块）
+        var pageScope = -1;
+        var blockSeq = 0;
+        var h2Block = 0;
+        var h3Block = 0; // 0 表示当前 h2 块内尚未出现 h3
+        var scopes = new List<int>();
+        foreach (var heading in headings)
         {
             var level = heading.Name[1] - '0';
-            counters[level]++;
-            for (var i = level + 1; i <= 6; i++)
+            if (level == 2)
             {
-                counters[i] = 0;
+                h2Block = ++blockSeq;
+                h3Block = 0;
             }
-            var id = "toc-" + string.Join("-", counters[2..(level + 1)]);
-            heading.SetAttribute("id", id);
-            items.Add((level, id, System.Net.WebUtility.HtmlEncode(heading.InnerText.Trim())));
+            else if (level == 3)
+            {
+                h3Block = ++blockSeq;
+            }
+            scopes.Add(level == 2 ? pageScope : level == 3 ? h2Block : h3Block != 0 ? h3Block : h2Block);
         }
 
-        // 页面没有标题时目录无从生成，直接移除标记
-        var inner = "";
-        if (items.Count > 0)
+        // 作用域内各级标题总数（单例判定用）
+        var totals = new Dictionary<(int, int), int>();
+        for (var i = 0; i < headings.Count; i++)
         {
-            // 生成嵌套列表：h2 为最外层条目，层级越深列表越靠里
-            var html = new StringBuilder("<ul>");
-            var prev = 1;
-            var open = false;
-            foreach (var item in items)
+            var key = (scopes[i], headings[i].Name[1] - '0');
+            totals[key] = totals.GetValueOrDefault(key) + 1;
+        }
+
+        // 分配锚点 id（层级编号，与显示序号无关）并写序号（h2-h4，单例不编号），按文档序记录目录项
+        var numerals = new[] { "一", "二", "三", "四", "五", "六", "七", "八", "九", "十" };
+        var idCounters = new int[7]; // idCounters[level]：该级锚点序号，上级推进时下级清零
+        var serials = new Dictionary<(int, int), int>();
+        var items = new List<(int Level, string Id, string Text)>();
+        for (var i = 0; i < headings.Count; i++)
+        {
+            var heading = headings[i];
+            var level = heading.Name[1] - '0';
+            idCounters[level]++;
+            for (var j = level + 1; j <= 6; j++)
             {
-                var depth = item.Level - 1;
-                if (open)
+                idCounters[j] = 0;
+            }
+            var id = "toc-" + string.Join("-", idCounters[2..(level + 1)]);
+            heading.SetAttribute("id", id);
+
+            if (level <= 4)
+            {
+                var key = (scopes[i], level);
+                if (totals[key] > 1)
                 {
-                    if (depth > prev)
+                    var serial = serials[key] = serials.GetValueOrDefault(key) + 1;
+                    string prefix;
+                    if (level == 2)
                     {
-                        // 跳级：在上一条目内补开子列表
-                        for (var i = prev; i < depth; i++)
+                        if (serial > numerals.Length)
                         {
-                            html.Append("<ul>");
+                            throw new SourceException($"h2 序号超出十：「{heading.InnerText.Trim()}」（中文序号仅支持到十，后续再扩展）");
                         }
+                        prefix = numerals[serial - 1] + "、";
+                    }
+                    else if (level == 3)
+                    {
+                        prefix = serial + "、";
                     }
                     else
                     {
-                        html.Append("</li>");
-                        for (var i = depth; i < prev; i++)
-                        {
-                            html.Append("</ul></li>");
-                        }
+                        prefix = $"（{serial}）";
                     }
+                    heading.InsertBefore(heading.OwnerDocument.CreateTextNode(prefix), heading.FirstChild);
                 }
-                else
+            }
+
+            items.Add((level, id, System.Net.WebUtility.HtmlEncode(heading.InnerText.Trim())));
+        }
+
+        // 生成嵌套列表：h2 为最外层条目，层级越深列表越靠里
+        var html = new StringBuilder("<ul>");
+        var prev = 1;
+        var open = false;
+        foreach (var item in items)
+        {
+            var depth = item.Level - 1;
+            if (open)
+            {
+                if (depth > prev)
                 {
-                    // 首条目即跳级：补开缺失的父级列表
-                    for (var i = 1; i < depth; i++)
+                    // 跳级：在上一条目内补开子列表
+                    for (var i = prev; i < depth; i++)
                     {
                         html.Append("<ul>");
                     }
                 }
-                prev = depth;
-                html.Append($"<li><a href=\"#{item.Id}\">{item.Text}</a>");
-                open = true;
-            }
-            if (open)
-            {
-                html.Append("</li>");
-                for (var i = 1; i < prev; i++)
+                else
                 {
-                    html.Append("</ul></li>");
+                    html.Append("</li>");
+                    for (var i = depth; i < prev; i++)
+                    {
+                        html.Append("</ul></li>");
+                    }
                 }
             }
-            html.Append("</ul>");
-            inner = html.ToString();
+            else
+            {
+                // 首条目即跳级：补开缺失的父级列表
+                for (var i = 1; i < depth; i++)
+                {
+                    html.Append("<ul>");
+                }
+            }
+            prev = depth;
+            html.Append($"<li><a href=\"#{item.Id}\">{item.Text}</a>");
+            open = true;
         }
+        if (open)
+        {
+            html.Append("</li>");
+            for (var i = 1; i < prev; i++)
+            {
+                html.Append("</ul></li>");
+            }
+        }
+        html.Append("</ul>");
 
         foreach (var toc in tocs)
         {
-            if (inner.Length == 0)
-            {
-                Remove(toc);
-                continue;
-            }
             var nav = toc.OwnerDocument.CreateElement("nav");
             nav.SetAttribute("class", "toc");
-            nav.InnerXml = inner;
+            nav.InnerXml = html.ToString();
             toc.ParentNode.ReplaceChild(nav, toc);
         }
     }
