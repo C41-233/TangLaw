@@ -152,7 +152,7 @@ internal partial class Transformer
     }
 
     // <toc/>：在此处插入本页目录；目录由页内 h2-h6 生成，点击跳转到对应标题。
-    // 同时为根层级 h2-h4 生成标题序号：h2 中文「一、」～「十、」（超十报错）、h3「1、」、h4「（1）」；
+    // 同时为根层级 h2-h4 生成标题序号：h2 中文序号（一、十、十一…无上限，复用 Chinese.Parse）、h3「1、」、h4「（1）」；
     // 作用域内只有一个则不编号；h4 无 h3 时就近上探归 h2 块；h5/h6 不编号。
     private static void TransformToc(XmlElement root)
     {
@@ -213,7 +213,6 @@ internal partial class Transformer
         }
 
         // 分配锚点 id（层级编号，与显示序号无关）并写序号（h2-h4，单例不编号），按文档序记录目录项
-        var numerals = new[] { "一", "二", "三", "四", "五", "六", "七", "八", "九", "十" };
         var idCounters = new int[7]; // idCounters[level]：该级锚点序号，上级推进时下级清零
         var serials = new Dictionary<(int, int), int>();
         var items = new List<(int Level, string Id, string Text)>();
@@ -238,11 +237,7 @@ internal partial class Transformer
                     string prefix;
                     if (level == 2)
                     {
-                        if (serial > numerals.Length)
-                        {
-                            throw new SourceException($"h2 序号超出十：「{heading.InnerText.Trim()}」（中文序号仅支持到十，后续再扩展）");
-                        }
-                        prefix = numerals[serial - 1] + "、";
+                        prefix = Chinese.Parse(serial) + "、";
                     }
                     else if (level == 3)
                     {
