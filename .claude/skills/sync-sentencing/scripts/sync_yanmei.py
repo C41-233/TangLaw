@@ -1,26 +1,28 @@
 ﻿# -*- coding: utf-8 -*-
-"""sync_yanmei.py —— 厌魅 全链路同步（sync-sentencing 可复用脚本）
+"""sync_yanmei.py —— 厌魅／诅咒 全链路同步（sync-sentencing 可复用脚本）
 
-以罪刑表 `src/附录/3-罪刑表/7-贼盗律/264.1-厌魅.xml` 单表（表头 客体|情节|法定刑|十恶|法条）
-为基准，重写两处投影的厌魅块（其余行零改动）：
+以罪刑表 `src/附录/3-罪刑表/7-贼盗律/264.1-厌魅.xml`、`264.2-诅咒.xml` 双表文件的下表
+（表头 客体|情节|法定刑|十恶|法条 的明细表；上表矩阵不读不改）为基准，逐罪重写两处投影的
+该罪块（其余行零改动）。两罪链路同构——同情节档、同法条、同 C 落点文件，仅基准文件与
+十恶词表不同（用户定：诅咒与厌魅完全一致、仅十恶无「不道」）：
 
 - B `src/附录/4-量刑表`：段形 `客体（情节）`（情节逐字照基准、全部显式）；
   同刑罚文件内 同客体+同十恶+同法条 并为一行，格内各段按基准行序以字面 `\\n`
   分行；块内行序＝基准行序；刑罚文件按 法定刑（去「皆」前缀）按文件名自动定位。
-- C `src/附录/5-尊卑相犯`：文件内厌魅块＝该客体（合并客体文件取各行集全等的行）
+- C `src/附录/5-尊卑相犯`：文件内该罪块＝该客体（合并客体文件取各行集全等的行）
   的基准行集，一行对一行。落盘策略（保形、幂等）：格值全同→原行字节保留；
   行数相同只换值→旧行非空槽位替换（Tab 骨架原样）；行数变化→按旧块列起点
   众数流式重建（对齐为报告级）。
 
 用法（仓库根执行）：
-  python .claude/skills/sync-sentencing/scripts/sync_yanmei.py plan    # 只读预览（含 SKIP 报告）
-  python .claude/skills/sync-sentencing/scripts/sync_yanmei.py apply   # 落盘（目标文件须无未提交改动）
-  python .claude/skills/sync-sentencing/scripts/sync_yanmei.py verify  # 校验（落盘==目标、基准行↔段 1:1、非目标行==HEAD）
+  python .claude/skills/sync-sentencing/scripts/sync_yanmei.py plan    [--zui 厌魅|诅咒]
+  python .claude/skills/sync-sentencing/scripts/sync_yanmei.py apply   [--zui 厌魅|诅咒]  # 落盘（目标文件须无未提交改动）
+  python .claude/skills/sync-sentencing/scripts/sync_yanmei.py verify  [--zui 厌魅|诅咒]  # 校验（落盘==目标、基准行↔段 1:1、非目标行==HEAD）
+  缺省 --zui 两罪依次处理（厌魅→诅咒）；任一罪 FAIL 则退出码 1。
 
 基准变更（加客体/改值/排序）后直接重跑 plan → apply → verify 即可。
-B/C 无既有厌魅块的客体标 SKIP——插入位置需人工定、脚本不新建文件
+B/C 无既有该罪块的客体标 SKIP——插入位置需人工定、脚本不新建文件
 （新建 5-尊卑相犯 客体文件须用户显式授权，建好后把路径登记进 CFILES）。
-诅咒（264.2）若做同类改造，可复制本脚本改 BASE 与 STAGES/SHIE_OK 词表。
 """
 import os
 import re
@@ -36,14 +38,21 @@ SEP = "\\n"  # 单元格内字面 \n（两个字符）
 TW = 4       # Tab 制表宽（列起点按 4 格进位）
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
-BASE = "src/附录/3-罪刑表/7-贼盗律/264.1-厌魅.xml"
+# 罪行配置：罪行 -> (基准文件, 基准出现过的十恶值)。两罪同构，仅这两项不同；
+# 十恶出现词外值时先人工确认再登记。当前罪行由 use() 切换（命令行 --zui 选定）
+CRIMES = OrderedDict([
+    ("厌魅", ("src/附录/3-罪刑表/7-贼盗律/264.1-厌魅.xml", ["-", "不道", "不道\\n恶逆", "不孝"])),
+    ("诅咒", ("src/附录/3-罪刑表/7-贼盗律/264.2-诅咒.xml", ["-", "恶逆", "不孝"])),
+])
+ZUI = "厌魅"  # 当前罪行
+BASE = CRIMES[ZUI][0]
 BTAB = "src/附录/4-量刑表"
 CTAB = "src/附录/5-尊卑相犯"
 HDR = ["客体", "情节", "法定刑", "十恶", "法条"]
 # 厌魅/诅咒 的情节词表（组内固定序）；出现词外语义时先改这里并人工确认
 STAGES = ["意图杀人", "意图杀人致伤", "意图杀人致死",
           "意图致人疾苦", "意图致人疾苦致伤", "意图致人疾苦致死", "为求爱媚"]
-SHIE_OK = ["-", "不道", "不道\\n恶逆", "不孝"]  # 基准出现过的十恶值；新增须人工确认后登记
+SHIE_OK = CRIMES[ZUI][1]
 FATIAO = "264"
 LADDER = ["笞一十", "笞二十", "笞三十", "笞四十", "笞五十",
           "杖六十", "杖七十", "杖八十", "杖九十", "杖一百",
@@ -83,6 +92,13 @@ def full(p):
     return os.path.join(ROOT, p)
 
 
+def use(zui):
+    """切换当前罪行：基准文件与十恶词表随之切换。"""
+    global ZUI, BASE, SHIE_OK
+    ZUI = zui
+    BASE, SHIE_OK = CRIMES[zui]
+
+
 def read(p):
     b = open(full(p), "rb").read()
     assert not b.startswith(bytes([239, 187, 191])), "BOM " + p
@@ -118,7 +134,7 @@ def cells(line):
 
 
 def is_ym(line):
-    return line.split(TAB)[0].strip().startswith("厌魅")
+    return line.split(TAB)[0].strip().startswith(ZUI)
 
 
 def pen(s):
@@ -239,13 +255,13 @@ def b_plan(rows):
         groups = OrderedDict()
         for k, q, x, e, f in rs:
             groups.setdefault((k, e, f), []).append(k + "（" + q + "）")
-        new = [TAB.join(["厌魅", SEP.join(v), k[1], k[2]]) for k, v in groups.items()]
+        new = [TAB.join([ZUI, SEP.join(v), k[1], k[2]]) for k, v in groups.items()]
         L = read(p)
         idx = [i for i, l in enumerate(L) if is_ym(l)]
         if not idx:
-            skips.append("B %s 无既有厌魅块，%d 行 SKIP（插入位置需人工定）" % (p, len(rs)))
+            skips.append("B %s 无既有%s块，%d 行 SKIP（插入位置需人工定）" % (p, ZUI, len(rs)))
             continue
-        assert idx == list(range(idx[0], idx[0] + len(idx))), "厌魅行不连续 " + p
+        assert idx == list(range(idx[0], idx[0] + len(idx))), ZUI + "行不连续 " + p
         plan[p] = {"pen": name, "idx": idx, "new": new, "segs": len(rs)}
     return plan, skips
 
@@ -263,15 +279,15 @@ def c_plan(rows):
             continue
         if len(sets) > 1:
             assert all(s == sets[0] for s in sets), "合并客体文件行集不一致 " + p
-        tgt = [("厌魅",) + t for t in sets[0]]
+        tgt = [(ZUI,) + t for t in sets[0]]
         L = read(p)
         idx = [i for i, l in enumerate(L) if is_ym(l)]
         if not idx:
-            skips.append("C %s 无既有厌魅块，%d 行 SKIP（插入位置需人工定）" % (p, len(tgt)))
+            skips.append("C %s 无既有%s块，%d 行 SKIP（插入位置需人工定）" % (p, ZUI, len(tgt)))
             continue
-        assert idx == list(range(idx[0], idx[0] + len(idx))), "厌魅行不连续 " + p
+        assert idx == list(range(idx[0], idx[0] + len(idx))), ZUI + "行不连续 " + p
         old = [L[i] for i in idx]
-        assert all(len(cells(o)) == 5 for o in old), "既有厌魅行列数异常 " + p
+        assert all(len(cells(o)) == 5 for o in old), "既有%s行列数异常 " % ZUI + p
         tgt5 = [list(t) for t in tgt]
         cur_cells = [cells(o) for o in old]
         if cur_cells == tgt5:
@@ -380,10 +396,10 @@ def verify():
         L, H = read(p), head(p)
         cur = [L[i] for i in d["idx"]]
         assert cur == d["new"], "B 块落后于基准（先 apply）: " + p
-        assert [l for l in L if not is_ym(l)] == [l for l in H if not is_ym(l)], "非厌魅行被改 " + p
+        assert [l for l in L if not is_ym(l)] == [l for l in H if not is_ym(l)], "非%s行被改 " % ZUI + p
         for l in cur:
             c = cells(l)
-            assert len(c) == 4 and c[0] == "厌魅", "列数异常 " + p
+            assert len(c) == 4 and c[0] == ZUI, "列数异常 " + p
             for sgm in c[1].split(SEP):
                 m = re.fullmatch("(.+)（(.+)）", sgm)
                 assert m, "段形违例: " + sgm
@@ -403,29 +419,42 @@ def verify():
         L, H = read(p), head(p)
         cur = [L[i] for i in d["idx"]]
         assert cur == d["new"], "C 块落后于基准（先 apply）: " + p
-        assert [l for l in L if not is_ym(l)] == [l for l in H if not is_ym(l)], "非厌魅行被改 " + p
+        assert [l for l in L if not is_ym(l)] == [l for l in H if not is_ym(l)], "非%s行被改 " % ZUI + p
         got = [tuple(cells(l)) for l in cur]
-        assert got == [("厌魅",) + t for t in byk[d["ks"][0]]], "C 行集 != 基准 " + p
+        assert got == [(ZUI,) + t for t in byk[d["ks"][0]]], "C 行集 != 基准 " + p
         print("C OK", p, len(cur), "行")
     for p in UNTOUCHED:
         assert read(p) == head(p), "UNTOUCHED 文件被改 " + p
         print("UNTOUCHED OK", p)
     lb = leftovers(bp, cp)
-    assert not lb, "存在未纳入目标的厌魅行: %r" % lb
-    print("VERIFY OK：基准 %d 行 ↔ B 段 1:1 ↔ C 行 1:1；非目标行与 UNTOUCHED 均==HEAD" % len(rows))
+    assert not lb, "存在未纳入目标的%s行: %r" % (ZUI, lb)
+    print("VERIFY OK [%s]：基准 %d 行 ↔ B 段 1:1 ↔ C 行 1:1；非目标行与 UNTOUCHED 均==HEAD" % (ZUI, len(rows)))
 
 
 def main():
-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd == "plan":
-        plan()
-    elif cmd == "apply":
-        apply()
-    elif cmd == "verify":
-        verify()
-    else:
+    args = sys.argv[1:]
+    zui = None
+    if "--zui" in args:
+        i = args.index("--zui")
+        zui = args[i + 1] if i + 1 < len(args) else ""
+        del args[i:i + 2]
+    cmd = args[0] if args else ""
+    if cmd not in ("plan", "apply", "verify"):
         print(__doc__)
         raise SystemExit(2)
+    assert zui is None or zui == "全部" or zui in CRIMES, "--zui 须为 " + " / ".join(CRIMES) + " / 全部"
+    crimes = list(CRIMES) if zui in (None, "全部") else [zui]
+    act = {"plan": plan, "apply": apply, "verify": verify}[cmd]
+    failed = False
+    for z in crimes:  # 逐罪处理：切换罪行后各动作只认该罪的行
+        print("#### %s" % z)
+        use(z)
+        try:
+            act()
+        except AssertionError as e:
+            print("FAIL [%s]: %s" % (z, e))
+            failed = True
+    raise SystemExit(1 if failed else 0)
 
 
 if __name__ == "__main__":
