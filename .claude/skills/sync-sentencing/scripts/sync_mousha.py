@@ -1,0 +1,454 @@
+# -*- coding: utf-8 -*-
+"""sync_mousha.py —— 谋杀 全链路同步（sync-sentencing 可复用脚本）
+
+以罪刑表 `src/附录/3-罪刑表/7-贼盗律/256-谋杀.xml` 的**下表**（明细表，表头
+客体|情节|法定刑|十恶|法条；2026-12-18 用户定为谋杀基准）为基准，重写两处投影的
+谋杀块（其余行零改动）：
+
+- B `src/附录/4-量刑表`：段形 `客体（情节）`（情节 预谋/致伤/致死 一律显式——
+  2026-12-18 用户定不裸写）；同刑罚文件内 同客体+同十恶+同法条 并为一行
+  （格内字面 `\\n` 分行、段序＝基准行序；现基准无同键对＝逐行一条）；块内行序＝
+  基准行序；刑罚文件按 法定刑（去「皆」前缀）按文件名自动定位。落盘保形幂等：
+  格值全同→原行字节保留／行数相同只换值→槽位替换／行数变化→块按规范形重建。
+- C `src/附录/5-尊卑相犯`：镜像文件内谋杀块＝该客体的基准行集，一行对一行；
+  落盘保形幂等（格值全同→原行字节保留／行数相同只换值→旧行非空槽位替换
+  （Tab 骨架原样）／行数变化→按旧块列起点众数流式重建）。
+  四个 `*` 通配文件（父母/祖父母/期亲尊长/主人）按 2026-10-28 既裁保留在
+  UNTOUCHED——改显式 `预谋` 须用户示下。
+
+范围外：基准文件内的**上表转置表**（客体|预谋|致伤|致死、缺格继承致伤承预谋/
+致死承致伤）属基准文件内部结构，本脚本不读不改（由用户维护或单独示下）。
+
+用法（仓库根执行）：
+  python .claude/skills/sync-sentencing/scripts/sync_mousha.py plan    # 只读预览（含 SKIP 报告）
+  python .claude/skills/sync-sentencing/scripts/sync_mousha.py apply   # 落盘（目标文件须无未提交改动）
+  python .claude/skills/sync-sentencing/scripts/sync_mousha.py verify  # 校验（落盘==目标、基准行↔段 1:1、非目标行==HEAD）
+
+基准变更（加客体/改值/排序）后直接重跑 plan → apply → verify 即可。
+B/C 无既有谋杀块的客体标 SKIP——插入位置需人工定、脚本不新建文件
+（新建 5-尊卑相犯 客体文件须用户显式授权，建好后把路径登记进 CFILES）。
+"""
+import os
+import re
+import subprocess
+import sys
+from collections import Counter, OrderedDict
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+TAB = "\t"
+CRLF = "\r\n"
+SEP = "\\n"  # 单元格内字面 \n（两个字符）
+TW = 4       # Tab 制表宽（列起点按 4 格进位）
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+BASE = "src/附录/3-罪刑表/7-贼盗律/256-谋杀.xml"
+BTAB = "src/附录/4-量刑表"
+CTAB = "src/附录/5-尊卑相犯"
+ZUI = "谋杀"
+HDR = ["客体", "情节", "法定刑", "十恶", "法条"]
+STAGES = ["预谋", "致伤", "致死"]                    # 组内固定情节序
+SHIE_OK = ["-", "恶逆"]                              # 基准出现过的十恶值；新增须人工确认后登记
+FATIAO_OK = {"253", "254", "255", "256"}             # 基准出现过的法条；新增须人工确认后登记
+LADDER = ["笞一十", "笞二十", "笞三十", "笞四十", "笞五十",
+          "杖六十", "杖七十", "杖八十", "杖九十", "杖一百",
+          "徒一年", "徒一年半", "徒二年", "徒二年半", "徒三年",
+          "流二千里", "流二千五百里", "流三千里", "绞", "斩"]
+PEN_OK = set(LADDER) | {"皆" + x for x in LADDER} | {"无罪", "×"}
+
+# C 落点（镜像文件）：相对 CTAB 的文件路径 -> 该文件承载的基准客体
+#（合并客体文件列多个，要求各客体行集全等）。新客体建文件后在此登记（新建须用户显式授权）。
+CFILES = OrderedDict([
+    ("1-凡人.xml", ["凡人"]),
+    ("2-亲属/2-夫妻/1-夫/1-（妻犯）夫.xml", ["夫"]),
+    ("2-亲属/3-期亲/1-期亲尊长/1-期亲尊属/2-伯叔父母、姑/-.xml", ["伯叔父母、姑"]),
+    ("2-亲属/3-期亲/1-期亲尊长/1-期亲尊属/3-夫之父母.xml", ["夫之父母"]),
+    ("2-亲属/3-期亲/1-期亲尊长/2-期亲兄姊/1-兄姊.xml", ["兄姊"]),
+    ("2-亲属/4-大功/1-大功尊长/2-大功尊属/1-夫之祖父母、夫之曾祖父母、夫之高祖父母.xml", ["夫之祖父母"]),
+    ("2-亲属/5-小功/1-小功尊长/2-小功尊属/外祖父母.xml", ["外祖父母"]),
+    ("2-亲属/6-缌麻/1-缌麻尊长/-.xml", ["缌麻尊长"]),
+    ("3-良贱/2-主人/2-主人之期亲.xml", ["主人之期亲"]),
+    ("3-良贱/2-主人/4-主人之小功亲/1-主人之外祖父母.xml", ["主人之外祖父母"]),
+    ("3-良贱/5-旧主.xml", ["旧主"]),
+    ("4-故夫/1-故夫之祖父母、父母.xml", ["故夫之祖父母、父母"]),
+])
+CFILES = OrderedDict((os.path.join(CTAB, k).replace(os.sep, "/"), v) for k, v in CFILES.items())
+
+# 不动文件（* 通配行，2026-10-28 既裁保留；值->该文件承载的基准客体；verify 断言与 HEAD 逐字节一致）
+UNTOUCHED = OrderedDict([
+    ("2-亲属/1-父母子女/1-父母/-.xml", ["父母"]),
+    ("2-亲属/3-期亲/1-期亲尊长/-.xml", ["期亲尊长"]),
+    ("2-亲属/3-期亲/1-期亲尊长/1-期亲尊属/1-祖父母、曾祖父母、高祖父母.xml", ["祖父母"]),
+    ("3-良贱/2-主人/1-主人.xml", ["主人"]),
+])
+UNTOUCHED = OrderedDict((os.path.join(CTAB, k).replace(os.sep, "/"), v) for k, v in UNTOUCHED.items())
+
+
+# ---------- 基础 ----------
+def full(p):
+    return os.path.join(ROOT, p)
+
+
+def read(p):
+    b = open(full(p), "rb").read()
+    assert not b.startswith(bytes([239, 187, 191])), "BOM " + p
+    assert b.count(b"\r\n") == b.count(b"\n") == b.count(b"\r"), "非纯 CRLF " + p
+    return b.decode("utf-8").split(CRLF)
+
+
+def write(p, lines):
+    open(full(p), "wb").write(CRLF.join(lines).encode("utf-8"))
+
+
+def head(p):
+    r = subprocess.run(["git", "-C", ROOT, "show", "HEAD:" + p], capture_output=True)
+    assert r.returncode == 0 and r.stdout, "git show HEAD 失败 " + p
+    b = r.stdout
+    assert b.count(b"\r\n") == b.count(b"\n") == b.count(b"\r"), "HEAD 非纯 CRLF " + p
+    return b.decode("utf-8").split(CRLF)
+
+
+def git_status(p):
+    return subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--", p],
+                          capture_output=True).stdout.strip()
+
+
+def cells(line):
+    return [c.strip() for c in line.split(TAB) if c.strip()]
+
+
+def is_zm(line):
+    return line.split(TAB)[0].strip() == ZUI
+
+
+def pen(s):
+    return s[1:] if s.startswith("皆") else s
+
+
+def dw(s):
+    return sum(1 if ch == "×" else (2 if ord(ch) > 0x7F else 1) for ch in s)
+
+
+def adv(pos):
+    return (pos + TW) // TW * TW
+
+
+def starts(line):
+    out, pos = [], 0
+    for tok in line.split(TAB):
+        if tok.strip():
+            out.append(pos)
+        pos = adv(pos + dw(tok))
+    return out
+
+
+def flow_mkline(vals, target):
+    """流式重建行（≥1 Tab 分隔；不足 target 时补 Tab，允许超宽越位）。
+    仅用于行数变化时的整块重建；对齐为报告级（老式多 Tab 文件惯例）。"""
+    s, pos = "", 0
+    for i, v in enumerate(vals):
+        s += v
+        pos += dw(v)
+        if i < len(vals) - 1:
+            while pos < target[i + 1]:
+                s += TAB
+                pos = adv(pos)
+            s += TAB
+            pos = adv(pos)
+    return s
+
+
+def substitute(line, vals):
+    """把新格值替换进旧行的非空槽位，保留整行 Tab 骨架（列几何零漂移）。"""
+    toks = line.split(TAB)
+    slots = [i for i, t in enumerate(toks) if t.strip()]
+    assert len(slots) == len(vals), "槽位数不符: %r" % (slots,)
+    for i, v in zip(slots, vals):
+        toks[i] = v
+    return TAB.join(toks)
+
+
+def show(line):
+    return line.replace(TAB, "<T>").replace(SEP, "⏎")
+
+
+# ---------- 基准（双表文件取下表明细表） ----------
+def baseline():
+    L = read(BASE)
+    a0 = [i for i, l in enumerate(L) if l.startswith("<x-table")]
+    b0 = [i for i, l in enumerate(L) if l.startswith("</x-table")]
+    assert len(a0) == len(b0) == 2, "基准应为双表（上表转置＋下表明细），现 %d 表" % len(a0)
+    rows = None
+    for a, b in zip(a0, b0):
+        if cells(L[a + 1]) == HDR:
+            assert rows is None, "明细表不唯一"
+            rows = [cells(l) for l in L[a + 2:b]]
+    assert rows, "未找到下表明细表（表头 客体|情节|法定刑|十恶|法条）"
+    assert rows and all(len(r) == 5 for r in rows), "基准行列数异常"
+    assert len(set((r[0], r[1]) for r in rows)) == len(rows), "基准 (客体,情节) 有重复"
+    seen_k, cur = [], None
+    for r in rows:
+        assert r[1] in STAGES, "情节词外: " + r[1]
+        assert r[3] in SHIE_OK, "十恶词外: " + r[3]
+        assert r[2] in PEN_OK, "法定刑词外: " + r[2]
+        assert r[4] in FATIAO_OK, "法条词外: " + r[4]
+        if r[0] != cur:
+            assert r[0] not in seen_k, "客体块不连续: " + r[0]
+            seen_k.append(r[0])
+            cur = r[0]
+    cur_k, last = None, -1
+    for r in rows:
+        if r[0] != cur_k:
+            cur_k, last = r[0], -1
+        i = STAGES.index(r[1])
+        assert i > last, "组内情节序违例: %s %s" % (r[0], r[1])
+        last = i
+    return rows
+
+
+def discover_bfiles():
+    """4-量刑表 刑罚文件自动定位：文件名去数字前缀 == 刑罚名（如 4-流二千里.xml→流二千里）。"""
+    out = {}
+    for dirpath, _d, files in os.walk(os.path.join(ROOT, BTAB)):
+        for fn in files:
+            if not fn.endswith(".xml"):
+                continue
+            name = re.sub(r"^\d+-", "", fn[:-4])
+            p = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
+            assert name not in out, "4-量刑表 刑罚文件名重复: " + name
+            out[name] = p
+    return out
+
+
+# ---------- 目标推导 ----------
+def b_plan(rows):
+    bfiles = discover_bfiles()
+    by_pen = OrderedDict()
+    for r in rows:
+        by_pen.setdefault(pen(r[2]), []).append(r)
+    plan, skips = OrderedDict(), []
+    for name, rs in by_pen.items():
+        p = bfiles.get(name)
+        if p is None:
+            skips.append("B 无刑罚文件「%s」，%d 行基准 SKIP" % (name, len(rs)))
+            continue
+        groups = OrderedDict()
+        for k, q, x, e, f in rs:
+            groups.setdefault((k, e, f), []).append(k + "（" + q + "）")
+        new = [TAB.join([ZUI, SEP.join(v), k[1], k[2]]) for k, v in groups.items()]
+        L = read(p)
+        idx = [i for i, l in enumerate(L) if is_zm(l)]
+        if not idx:
+            skips.append("B %s 无既有谋杀块，%d 行 SKIP（插入位置需人工定）" % (p, len(rs)))
+            continue
+        assert idx == list(range(idx[0], idx[0] + len(idx))), "谋杀行不连续 " + p
+        old = [L[i] for i in idx]
+        tgt_cells = [cells(l) for l in new]
+        cur_cells = [cells(o) for o in old]
+        if cur_cells == tgt_cells:
+            new = list(old)  # 格值全同：原行字节保留（幂等，含历史空格衬垫）
+        elif len(old) == len(new):
+            new = [substitute(o, v) for o, v in zip(old, tgt_cells)]  # 同行数：槽位替换
+        plan[p] = {"pen": name, "idx": idx, "new": new, "segs": len(rs)}
+    return plan, skips
+
+
+def c_plan(rows):
+    byk = {}
+    for r in rows:
+        byk.setdefault(r[0], []).append(tuple(r[1:]))
+    plan, skips = OrderedDict(), []
+    for p, ks in CFILES.items():
+        sets = [byk.get(k, []) for k in ks]
+        missing = [k for k, s in zip(ks, sets) if not s]
+        if missing:
+            skips.append("C %s 基准无客体 %s，SKIP" % (p, "/".join(missing)))
+            continue
+        if len(sets) > 1:
+            assert all(s == sets[0] for s in sets), "合并客体文件行集不一致 " + p
+        tgt = [(ZUI,) + t for t in sets[0]]
+        L = read(p)
+        idx = [i for i, l in enumerate(L) if is_zm(l)]
+        if not idx:
+            skips.append("C %s 无既有谋杀块，%d 行 SKIP（插入位置需人工定）" % (p, len(tgt)))
+            continue
+        assert idx == list(range(idx[0], idx[0] + len(idx))), "谋杀行不连续 " + p
+        old = [L[i] for i in idx]
+        assert all(len(cells(o)) == 5 for o in old), "既有谋杀行列数异常（4 列通配文件应入 UNTOUCHED）" + p
+        tgt5 = [list(t) for t in tgt]
+        cur_cells = [cells(o) for o in old]
+        if cur_cells == tgt5:
+            new = list(old)  # 格值全同：原行字节保留（幂等）
+        elif len(old) == len(tgt5):
+            new = [substitute(o, v) for o, v in zip(old, tgt5)]  # 同行数：槽位替换
+        else:
+            target = []
+            for c in range(5):
+                col = Counter(starts(o)[c] for o in old)
+                best = max(col.values())
+                target.append(min(v for v, n in col.items() if n == best))
+            new = [flow_mkline(v, target) for v in tgt5]  # 行数变：流式重建
+        plan[p] = {"ks": ks, "idx": idx, "new": new}
+    return plan, skips
+
+
+def peek(p):
+    """宽容读取（供全树扫描）：容忍 BOM 与混合换行，不查编码规范。"""
+    b = open(full(p), "rb").read()
+    return b.decode("utf-8-sig").replace(CRLF, "\n").split("\n")
+
+
+def leftovers(plan_b, plan_c):
+    out = []
+    known_b, known_c = set(plan_b), set(plan_c) | set(UNTOUCHED)
+    for root, known, tag in ((BTAB, known_b, "B"), (CTAB, known_c, "C")):
+        for dirpath, _d, files in os.walk(os.path.join(ROOT, root)):
+            for fn in files:
+                if not fn.endswith(".xml"):
+                    continue
+                p = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
+                if p not in known and any(is_zm(l) for l in peek(p)):
+                    out.append(tag + " " + p)
+    return out
+
+
+# ---------- 三个动作 ----------
+def plan():
+    rows = baseline()
+    bp, bs = b_plan(rows)
+    cp, cs = c_plan(rows)
+    print("基准 %s 下表：%d 行 / %d 客体（上表转置表不在本脚本范围）" %
+          (BASE, len(rows), len(set(r[0] for r in rows))))
+    for s in bs + cs:
+        print("SKIP", s)
+    for p, d in bp.items():
+        L = read(p)
+        cur = [L[i] for i in d["idx"]]
+        same = cur == d["new"]
+        print("== B [%s] %s：%s" % (d["pen"], p, "已一致" if same else
+                                    "%d→%d 行 / %d 段" % (len(cur), len(d["new"]), d["segs"])))
+        if not same:
+            for l in cur:
+                print("  -", show(l))
+            for l in d["new"]:
+                print("  +", show(l))
+    for p, d in cp.items():
+        L = read(p)
+        cur = [L[i] for i in d["idx"]]
+        same = cur == d["new"]
+        print("== C %s：%s" % (p, "已一致" if same else "%d→%d 行" % (len(cur), len(d["new"]))))
+        if not same:
+            for l in cur:
+                print("  -", show(l))
+            for l in d["new"]:
+                print("  +", show(l))
+    covered = set()
+    for ks in CFILES.values():
+        covered |= set(ks)
+    wild = set()
+    for ks in UNTOUCHED.values():
+        wild |= set(ks)
+    objs = list(dict.fromkeys(r[0] for r in rows))
+    wonly = [k for k in objs if k not in covered and k in wild]
+    missing = [k for k in objs if k not in covered and k not in wild]
+    if wonly:
+        print("C 侧由 * 通配行承载（UNTOUCHED，2026-10-28 既裁保留；改显式 预谋 需用户示下）:", " / ".join(wonly))
+    if missing:
+        print("C 侧无文件的客体（未建，新建须授权）:", " / ".join(missing))
+    print("UNTOUCHED（按先例保留）:", ", ".join(UNTOUCHED))
+
+
+def apply():
+    rows = baseline()
+    if git_status(BASE):
+        print("注意：基准有未提交改动，按工作区现态同步")
+    bp, bs = b_plan(rows)
+    cp, cs = c_plan(rows)
+    for s in bs + cs:
+        print("SKIP", s)
+    for p in list(bp) + list(cp):
+        assert git_status(p) == b"", "目标文件有未提交改动，先提交或还原: " + p
+    for p, d in bp.items():
+        L = read(p)
+        cur = [L[i] for i in d["idx"]]
+        if cur == d["new"]:
+            print("B 无改动", p)
+            continue
+        write(p, L[:d["idx"][0]] + d["new"] + L[d["idx"][-1] + 1:])
+        print("B [%s] %d→%d 行 / %d 段" % (d["pen"], len(cur), len(d["new"]), d["segs"]), p)
+    for p, d in cp.items():
+        L = read(p)
+        cur = [L[i] for i in d["idx"]]
+        if cur == d["new"]:
+            print("C 无改动", p)
+            continue
+        write(p, L[:d["idx"][0]] + d["new"] + L[d["idx"][-1] + 1:])
+        print("C %d→%d 行" % (len(cur), len(d["new"])), p)
+
+
+def verify():
+    rows = baseline()
+    need = {(r[0], r[1]): (r[2], r[3], r[4]) for r in rows}
+    bp, bs = b_plan(rows)
+    cp, cs = c_plan(rows)
+    for s in bs + cs:
+        print("SKIP", s)
+    used = Counter()
+    for p, d in bp.items():
+        L, H = read(p), head(p)
+        cur = [L[i] for i in d["idx"]]
+        assert cur == d["new"], "B 块落后于基准（先 apply）: " + p
+        assert [l for l in L if not is_zm(l)] == [l for l in H if not is_zm(l)], "非谋杀行被改 " + p
+        for l in cur:
+            c = cells(l)
+            assert len(c) == 4 and c[0] == ZUI, "列数异常 " + p
+            for sgm in c[1].split(SEP):
+                m = re.fullmatch("(.+)（(.+)）", sgm)
+                assert m, "段形违例: " + sgm
+                key = (m.group(1), m.group(2))
+                assert key in need, "段不在基准: " + sgm
+                x, e, f = need[key]
+                assert pen(x) == d["pen"], "段落错刑罚文件: " + sgm + " @" + d["pen"]
+                assert c[2] == e and c[3] == f, "十恶/法条不符基准: " + sgm
+                used[key] += 1
+        print("B OK", p, len(cur), "行")
+    assert used and all(used[k] == 1 for k in need), \
+        "基准行↔段非 1:1: %r" % [k for k in need if used[k] != 1]
+    byk = {}
+    for r in rows:
+        byk.setdefault(r[0], []).append(tuple(r[1:]))
+    for p, d in cp.items():
+        L, H = read(p), head(p)
+        cur = [L[i] for i in d["idx"]]
+        assert cur == d["new"], "C 块落后于基准（先 apply）: " + p
+        assert [l for l in L if not is_zm(l)] == [l for l in H if not is_zm(l)], "非谋杀行被改 " + p
+        got = [tuple(cells(l)) for l in cur]
+        assert got == [(ZUI,) + t for t in byk[d["ks"][0]]], "C 行集 != 基准 " + p
+        print("C OK", p, len(cur), "行")
+    for p in UNTOUCHED:
+        assert read(p) == head(p), "UNTOUCHED 文件被改 " + p
+        print("UNTOUCHED OK", p)
+    lb = leftovers(bp, cp)
+    assert not lb, "存在未纳入目标的谋杀行: %r" % lb
+    print("VERIFY OK：基准 %d 行 ↔ B 段 1:1 ↔ C 镜像行 1:1；非目标行与 UNTOUCHED 均==HEAD" % len(rows))
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "plan":
+        plan()
+    elif cmd == "apply":
+        apply()
+    elif cmd == "verify":
+        verify()
+    else:
+        print(__doc__)
+        raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except AssertionError as e:
+        print("FAIL:", e)
+        raise SystemExit(1)
