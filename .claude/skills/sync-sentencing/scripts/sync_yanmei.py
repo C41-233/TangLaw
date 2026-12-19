@@ -19,6 +19,8 @@
   python .claude/skills/sync-sentencing/scripts/sync_yanmei.py apply   [--zui 厌魅|诅咒]  # 落盘（目标文件须无未提交改动）
   python .claude/skills/sync-sentencing/scripts/sync_yanmei.py verify  [--zui 厌魅|诅咒]  # 校验（落盘==目标、基准行↔段 1:1、非目标行==HEAD）
   缺省 --zui 两罪依次处理（厌魅→诅咒）；任一罪 FAIL 则退出码 1。
+  两罪同批处理时：apply 的未提交检查放行本进程刚落盘的文件；verify 的「非目标行==HEAD」
+  只比对两罪块以外的行（各罪块由该罪自己的 verify 对基准校验）。
 
 基准变更（加客体/改值/排序）后直接重跑 plan → apply → verify 即可。
 B/C 无既有该罪块的客体标 SKIP——插入位置需人工定、脚本不新建文件
@@ -85,6 +87,8 @@ CFILES = OrderedDict((os.path.join(CTAB, k).replace(os.sep, "/"), v) for k, v in
 
 # 不动文件（按用户先例保留的旧形，如 4 列通配表；verify 断言与 HEAD 逐字节一致）
 UNTOUCHED = [os.path.join(CTAB, "3-良贱/2-主人/1-主人.xml").replace(os.sep, "/")]
+# 本进程 apply 已落盘的目标文件：同批多罪依次处理时，前一罪的写入不算「未提交改动」
+WRITTEN = set()
 
 
 # ---------- 基础 ----------
@@ -135,6 +139,17 @@ def cells(line):
 
 def is_ym(line):
     return line.split(TAB)[0].strip().startswith(ZUI)
+
+
+def is_other(line):
+    """本脚本管辖的另一罪的行：其块由该罪自己的 verify 负责，不计入本罪的非目标行比对。"""
+    first = line.split(TAB)[0].strip()
+    return any(first.startswith(z) for z in CRIMES if z != ZUI)
+
+
+def nontarget(lines):
+    """非目标行＝既非本罪、也非本脚本另一罪的行。"""
+    return [l for l in lines if not is_ym(l) and not is_other(l)]
 
 
 def pen(s):
@@ -365,7 +380,7 @@ def apply():
     for s in bs + cs:
         print("SKIP", s)
     for p in list(bp) + list(cp):
-        assert git_status(p) == b"", "目标文件有未提交改动，先提交或还原: " + p
+        assert git_status(p) == b"" or p in WRITTEN, "目标文件有未提交改动，先提交或还原: " + p
     for p, d in bp.items():
         L = read(p)
         cur = [L[i] for i in d["idx"]]
@@ -373,6 +388,7 @@ def apply():
             print("B 无改动", p)
             continue
         write(p, L[:d["idx"][0]] + d["new"] + L[d["idx"][-1] + 1:])
+        WRITTEN.add(p)
         print("B [%s] %d→%d 行 / %d 段" % (d["pen"], len(cur), len(d["new"]), d["segs"]), p)
     for p, d in cp.items():
         L = read(p)
@@ -381,6 +397,7 @@ def apply():
             print("C 无改动", p)
             continue
         write(p, L[:d["idx"][0]] + d["new"] + L[d["idx"][-1] + 1:])
+        WRITTEN.add(p)
         print("C %d→%d 行" % (len(cur), len(d["new"])), p)
 
 
@@ -396,7 +413,7 @@ def verify():
         L, H = read(p), head(p)
         cur = [L[i] for i in d["idx"]]
         assert cur == d["new"], "B 块落后于基准（先 apply）: " + p
-        assert [l for l in L if not is_ym(l)] == [l for l in H if not is_ym(l)], "非%s行被改 " % ZUI + p
+        assert nontarget(L) == nontarget(H), "非%s行被改 " % ZUI + p
         for l in cur:
             c = cells(l)
             assert len(c) == 4 and c[0] == ZUI, "列数异常 " + p
@@ -419,7 +436,7 @@ def verify():
         L, H = read(p), head(p)
         cur = [L[i] for i in d["idx"]]
         assert cur == d["new"], "C 块落后于基准（先 apply）: " + p
-        assert [l for l in L if not is_ym(l)] == [l for l in H if not is_ym(l)], "非%s行被改 " % ZUI + p
+        assert nontarget(L) == nontarget(H), "非%s行被改 " % ZUI + p
         got = [tuple(cells(l)) for l in cur]
         assert got == [(ZUI,) + t for t in byk[d["ks"][0]]], "C 行集 != 基准 " + p
         print("C OK", p, len(cur), "行")
