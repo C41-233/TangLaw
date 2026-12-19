@@ -15,7 +15,10 @@
   行序=基准行序；块定位=殴打行块（表头 罪行|*|法定刑|十恶|法条）按 h2/叶文件标题/路径/word
   唯一评分匹配（--cfile 可指定文件）
 - D `1-殴打.xml`：行=客体|情节|刑罚|[十恶]|法条（表头含十恶列才写十恶），行序=基准行序
-- E 转置七表：行值=矩阵对应格原值（E_COLS 列义折行）
+- E 转置七表：行值=矩阵对应格原值（E_COLS 列义折行）；之三第4列（用刃致伤）首表有 致折伤 档
+  且 致伤格==未伤格（用刃致伤不分化）时按转置表合并既裁复合形
+  （未伤段＋折伤段（致折伤）（斗殴/故殴 标记随首表；未伤段无罪标（未折伤）））；
+  带主体族命中同客体通配行（客体|*，多主体同值合并承载，如 子|*）视为已满足不插行
 - 仅动该客体行/段；既有行槽位替换保留 Tab 骨架（短于原格补空），行数变按同块模板行重建；
   其它内容零改动；不新建文件
 - apply 要求目标文件无未提交改动；verify 逐格复核；定位失败/不唯一 → FAIL
@@ -624,11 +627,34 @@ def d_plan(b):
 
 
 # ---------- E 转置七表 ----------
+def e3_col4(b):
+    """E 之三 第4列（用刃致伤）期望值：
+    首表无 致折伤 档，或 致伤格 != 未伤格（用刃致伤自成有刑档，折伤档由 之二 承载）
+      → 矩阵[致伤][用刃]格原值；
+    有 致折伤 档且 致伤格 == 未伤格（用刃致伤不分化）
+      → 转置表合并既裁复合形：未伤段（无罪标注（未折伤））⏎折伤段（致折伤）（斗殴/故殴 标记随首表）。"""
+    v = b.mt[MK["致伤"]][3]
+    zhe = {}
+    for lab, val, _ev, _art in b.ft:
+        m = re.fullmatch(r"(?:（(斗殴|故殴)）)?(?:（用刃）)?致折伤", lab)
+        if m:
+            assert m.group(1) not in zhe, "首表 致折伤 档重复: " + lab
+            zhe[m.group(1)] = val
+    if not zhe or v != b.mt[MK["未伤"]][3]:
+        return v
+    segs = ["无罪（未折伤）" if v == "无罪" else v]
+    for k in (None, "斗殴", "故殴"):
+        if k in zhe:
+            segs.append(zhe[k] + "（致折伤）" + (("（" + k + "）") if k else ""))
+    return SEP.join(segs)
+
+
 def e_desired(b):
     assert b.mt is not None
     out = OrderedDict()
     for name in EF:
         out[name] = [b.mt[MK[key]][j] for key, j in E_COLS[name]]
+    out["殴打量刑表之三"][1] = e3_col4(b)
     return out
 
 
@@ -651,6 +677,7 @@ def e_plan_changes(b):
         p = ETAB + "/" + name + ".xml"
         bom, L = read(p)
         hits = []
+        wild = None
         for i, l in enumerate(L):
             c = cells(l)
             if len(c) < 2 or c[0] == "客体":
@@ -658,10 +685,17 @@ def e_plan_changes(b):
             if cols is not None:
                 if c[1] in cols:
                     hits.append((i, c))
+                elif c[0] == b.object and c[1] == "*":
+                    wild = (i, c)  # 同客体通配行（多主体同值合并承载）
             else:
                 if c[1] == b.object or (c[0] == b.object and c[1] == "*"):
                     hits.append((i, c))
         if not hits:
+            if wild is not None:
+                if wild[1][2:] == want[name]:
+                    continue  # 通配行值与本族一致 → 已承载，不插行
+                notes.append("E %s 通配行值与本族期望不符 → SKIP（需人工裁）" % name)
+                continue
             # 缺行 → 插在 col0==客体 的组末行后（无锚行则 SKIP）
             anchor = None
             for i, l in enumerate(L):
