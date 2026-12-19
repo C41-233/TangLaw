@@ -1,42 +1,35 @@
 ﻿# -*- coding: utf-8 -*-
-"""sync_ouda.py —— 殴打基准表 四处投影同步（sync-sentencing 可复用脚本）
+"""sync_ouda.py —— 殴打基准表 四投影全量同步（sync-sentencing 可复用脚本）
 
-以 `src/释义/量刑表/殴打/殴打量刑表（X）.xml` 两表（首表 情节|刑罚|法条 ＋ 矩阵 13 行）为基准
-（读工作区现态——用户自并/改值随跑随取），同步 B/C/D/E 四处投影（其余行零改动）。
-主体/客体从文件名括号词自动派生：`（主体殴客体）` → 主体+客体；`（客体）` → 无主体（客体独名，
-如 见受业师族），无主体时词形自动退 bare 形（B 段=客体（标签）、D col1=客体、C 标题=对客体的犯罪）。
+以 `src/释义/量刑表/殴打/殴打量刑表（X）.xml` 工作区现态（上表＋下表矩阵）为唯一基准，
+对 B 4-量刑表 / C 5-尊卑相犯 / D 3-罪刑表 8-斗讼律/1-殴打.xml / E 转置七表
+做该客体的**全量同步**：每次运行不判断“改了什么”，一律按基准重算该客体的完整期望状态，
+逐格比对后改写差异（一致则零写入，幂等）。
 
-- B `src/附录/4-量刑表`：段形 `（主体犯）客体（标签复合折形）`（（用器物）/（用刃）摘内层括）。
-  同刑罚文件内 同客体+十恶 `-`+同法条 并格追加（段序=基准行序）；该刑罚级无同键行 → 新行插在
-  客体组末行（组=含 客体（…） 段的行）之后；刑罚文件按法定刑文件名自动定位；`无罪` 值不落 B
-  （无罪行不落 4-量刑表 定规）→SKIP。
-- C `src/附录/5-尊卑相犯`：自动定位唯一含 `<h2>…犯客体</h2>` 的文件，末尾追加
-  `<h2>主体犯客体</h2>` + `<x-table title="主体对客体的犯罪">`（表头沿用文件末表 7/52/15/8/4）
-  + 首表逐行镜像；**节前空行分隔**（</x-table> 与 <h2> 之间，c56b71e 教训）。既有节则逐格核对。
-  找不到落点 → SKIP（不新建文件，铁律 2）。
-- D `src/附录/3-罪刑表/8-斗讼律/1-殴打.xml`：定位唯一 `<h3>客体</h3>` 表，插入
-  `主体殴客体(衬22)｜标签(衬50)｜刑罚(衬14)｜法条`（锚=col1 为 客体 或以 殴客体 结尾的组末行后）。
-- E 转置七表 `src/释义/量刑表/殴打`：列义固定（之一=未伤手/未伤器/致伤手/致伤器/致血手/致血器/
-  拔发手；之二=折齿族手/折二齿族手；之三=斫射兵刃/用刃致伤；之四=折肋手；之五=堕胎；
-  之六=折跌手/二件手；殴杀=致死手足器物/致死用刃），行值=基准矩阵折行；插在 客体组末行
-  （col2==客体 或以 殴客体 结尾）之后；格形（裸/垫宽）随锚行同列宽。
+- 首表：3 列 情节|刑罚|法条 或 4 列 情节|刑罚|十恶|法条（十恶列缺省 '-'）
+- 下表矩阵：13 行×6 列凡人模板（单表型无下表 → E SKIP）
+- B `4-量刑表`：首表每行（无罪不落）→ 刑罚文件（皆X→X）；段形=标记前置+
+  （（主体犯）客体（复合折形：用器物/用刃去内层括））；未伤单行裸写主体
+  （该刑罚文件内该客体仅未伤一行时写裸主体）；同（刑罚文件, 十恶, 法条）并格一行，段序=基准行序
+- C `5-尊卑相犯`：行=殴打|情节|刑罚|十恶|法条（情节逐字照基准；基准仅 1 行 未伤 → 情节 `*`），
+  行序=基准行序；块定位=殴打行块（表头 罪行|*|法定刑|十恶|法条）按 h2/叶文件标题/路径/word
+  唯一评分匹配（--cfile 可指定文件）
+- D `1-殴打.xml`：行=客体|情节|刑罚|[十恶]|法条（表头含十恶列才写十恶），行序=基准行序
+- E 转置七表：行值=矩阵对应格原值（E_COLS 列义折行）
+- 仅动该客体行/段；既有行槽位替换保留 Tab 骨架（短于原格补空），行数变按同块模板行重建；
+  其它内容零改动；不新建文件
+- apply 要求目标文件无未提交改动；verify 逐格复核；定位失败/不唯一 → FAIL
 
-用法（仓库根执行；基准为必填参数）：
-  python .claude/skills/sync-sentencing/scripts/sync_ouda.py plan  <基准.xml> [--cfile <C文件>]   # 只读预览
-  python .claude/skills/sync-sentencing/scripts/sync_ouda.py apply <基准.xml> [--cfile <C文件>]   # 落盘（目标文件须无未提交改动）
-  python .claude/skills/sync-sentencing/scripts/sync_ouda.py verify <基准.xml> [--cfile <C文件>]  # 校验（块==基准＋非本客体内容==HEAD＋段 1:1 不漂移）
-  [--pad-width N]＝E 行值格统一垫宽 N（如 官贵垫格块传 12）；缺省随锚格形（锚格宽>值自然宽→按锚宽垫，
-  锚格宽==值自然宽时不可辨——此时必须显式传，九品/良人 裸格块与 议贵者血脉/五品 垫格块即此两态）
-
-基准变更（用户自并/改值）后重跑 plan → apply → verify。既有「本主体块」与基准不一致时 apply
-拒写该层（不自动改写既有块，先人工核对）。SKIP＝需人工定，脚本不新建文件。限 官贵簇 h2-多节
-C 形（2-议贵者.xml／3-九品以上官 树）；见受业师族嵌套叶文件 C 侧不适用（SKIP）。跨刑罚文件
-段漂移（同段现于它刑罚文件）verify 报 FAIL。config/客体优先级.txt 只读报告（冻结区严禁代排改）。
+用法（仓库根执行）：
+  python .claude/skills/sync-sentencing/scripts/sync_ouda.py plan   <基准.xml> [--cfile <C文件>]
+  python .claude/skills/sync-sentencing/scripts/sync_ouda.py apply  <基准.xml> [--cfile <C文件>]
+  python .claude/skills/sync-sentencing/scripts/sync_ouda.py verify <基准.xml> [--cfile <C文件>]
 """
 import os
 import re
 import subprocess
 import sys
+from collections import Counter, OrderedDict
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -45,18 +38,20 @@ CRLF = "\r\n"
 SEP = "\\n"  # 单元格内字面 \n（两个字符）
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
-DTAB = "src/附录/3-罪刑表/8-斗讼律/1-殴打.xml"
-CTAB = "src/附录/5-尊卑相犯"
 BTAB = "src/附录/4-量刑表"
+CTAB = "src/附录/5-尊卑相犯"
+DTAB = "src/附录/3-罪刑表/8-斗讼律/1-殴打.xml"
 ETAB = "src/释义/量刑表/殴打"
 CFG = ".claude/skills/sync-sentencing/config/客体优先级.txt"
 EF = ["殴打量刑表之一", "殴打量刑表之二", "殴打量刑表之三", "殴打量刑表之四",
       "殴打量刑表之五", "殴打量刑表之六", "殴杀量刑表"]
+
 LADDER = ["笞一十", "笞二十", "笞三十", "笞四十", "笞五十",
           "杖六十", "杖七十", "杖八十", "杖九十", "杖一百",
           "徒一年", "徒一年半", "徒二年", "徒二年半", "徒三年",
           "流二千里", "流二千五百里", "流三千里", "绞", "斩"]
-PEN_OK = set(LADDER) | {"皆" + x for x in LADDER} | {"无罪", "×"}
+PEN_OK = set(LADDER) | {"皆" + x for x in LADDER} | {"无罪", "加役流", "皆加役流"}
+
 # 矩阵行键（凡人 13 行模板序，格内换行=字面 \n）；E 列义 = (矩阵行键短名, 列号)
 MK = {"未伤": "未伤", "斫射": "斫射", "拔发": "拔人头发方寸以上", "致伤": "致伤",
       "致血": "致血从耳目出\\n致内损吐血", "灼烂": "灼烂皮肤",
@@ -88,30 +83,17 @@ def read(p):
     return bom, b.decode("utf-8").split(CRLF)
 
 
-def read_cfg():
-    b = open(full(CFG), "rb").read()
-    assert not b.startswith(bytes([239, 187, 191])), "config 不应带 BOM"
-    assert b"\r" not in b, "config 应为 LF"
-    return b.decode("utf-8").split("\n")
-
-
 def write(p, bom, lines):
     open(full(p), "wb").write((bytes([239, 187, 191]) if bom else b"") + CRLF.join(lines).encode("utf-8"))
-
-
-def head(p):
-    r = subprocess.run(["git", "-C", ROOT, "show", "HEAD:" + p], capture_output=True)
-    assert r.returncode == 0 and r.stdout, "git show HEAD 失败 " + p
-    b = r.stdout
-    if b.startswith(bytes([239, 187, 191])):
-        b = b[3:]
-    assert b.count(b"\r\n") == b.count(b"\n") == b.count(b"\r"), "HEAD 非纯 CRLF " + p
-    return b.decode("utf-8").split(CRLF)
 
 
 def git_status(p):
     return subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--", p],
                           capture_output=True).stdout.strip()
+
+
+def cells(line):
+    return [c.strip() for c in line.split(TAB) if c.strip()]
 
 
 def dw(s):
@@ -123,22 +105,19 @@ def pad(v, w):
     return v + " " * (w - dw(v))
 
 
-def cells(line):
-    return [c.strip() for c in line.split(TAB) if c.strip()]
+def slot_replace(line, values):
+    """槽位替换：保留原行 Tab 骨架与各格宽度（新值短/等宽则补空格至原槽宽，超宽不补）。"""
+    toks = line.split(TAB)
+    slots = [k for k, t in enumerate(toks) if t.strip()]
+    assert len(slots) == len(values), (len(slots), len(values), line[:80])
+    for k, v in zip(slots, values):
+        oldw = dw(toks[k])
+        toks[k] = pad(v, oldw) if oldw >= dw(v) else v
+    return TAB.join(toks)
 
 
 def show(line):
     return line.replace(TAB, "<T>").replace(SEP, "⏎")
-
-
-def pen(s):
-    return s[1:] if s.startswith("皆") else s
-
-
-def mirror_form(v, anchor_cell):
-    """格形随锚行同格：锚格有衬垫（宽>值宽）→ 按锚宽垫；锚格裸 → 裸写。"""
-    w = dw(anchor_cell)
-    return pad(v, w) if w > dw(anchor_cell.strip()) else v
 
 
 def fold(lab):
@@ -148,8 +127,7 @@ def fold(lab):
 
 
 def mk_seg(b, lab):
-    """B 段形：带（斗殴）/（故殴）标记的标签 → 标记在最前（（斗殴）（X犯）客体（未伤）形，
-    双括形废除规 1ed5b13）；无标记 → （X犯）客体（折形）。"""
+    """B 段形：带（斗殴）/（故殴）标记的标签 → 标记在最前；无标记 → （X犯）客体（折形）。"""
     m = re.fullmatch(r"（(斗殴|故殴)）(.+)", lab)
     if m:
         return "（" + m.group(1) + "）" + b.b_prefix + "（" + fold(m.group(2)) + "）"
@@ -158,7 +136,7 @@ def mk_seg(b, lab):
 
 def discover_bfiles():
     out = {}
-    for dirpath, _d, files in os.walk(os.path.join(ROOT, BTAB)):
+    for dirpath, _d, files in os.walk(full(BTAB)):
         for fn in files:
             if not fn.endswith(".xml"):
                 continue
@@ -169,401 +147,659 @@ def discover_bfiles():
     return out
 
 
-def strip_ours(lines, matcher):
-    return [l for l in lines if not matcher(l)]
-
-
 # ---------- 基准 ----------
 class Baseline:
     def __init__(self, rel):
-        assert rel.startswith("src/释义/量刑表/殴打/殴打量刑表（") and rel.endswith("）.xml"), \
-            "基准路径形应为 src/释义/量刑表/殴打/殴打量刑表（X）.xml: " + rel
+        rel = rel.replace("\\", "/")
+        if os.path.isabs(rel):
+            rel = os.path.relpath(rel, ROOT).replace(os.sep, "/")
+        m = re.fullmatch(r"src/释义/量刑表/殴打/殴打量刑表（(.+)）\.xml", rel)
+        assert m, "基准路径形应为 src/释义/量刑表/殴打/殴打量刑表（X）.xml: " + rel
         self.rel = rel
-        inner = rel[rel.index("（") + 1:rel.rindex("）")]
+        inner = m.group(1)
         if "殴" in inner:
             k = inner.index("殴")
             self.subject, self.object = inner[:k], inner[k + 1:]
         else:
             self.subject, self.object = "", inner
-        self.b_prefix = ("（" + self.subject + "犯）" if self.subject else "") + self.object
+        self.b_obj = self.object
+        if not self.subject:
+            if self.object in ("子之妻", "孙之妻"):
+                self.b_obj = "子孙之妻"  # B 层合并词形（承载 子之妻/孙之妻 两代）
+            elif self.object in ("子之妾", "孙之妾"):
+                self.b_obj = "子孙之妾"
+        self.b_prefix = ("（" + self.subject + "犯）" if self.subject else "") + self.b_obj
         self.c_h2 = (self.subject + "犯" if self.subject else "") + self.object
         self.d_col1 = (self.subject + "殴" if self.subject else "") + self.object
-        self.e_col2 = self.d_col1
+        self.e_col2 = self.d_col1 if self.subject else "*"
         bom, L = read(rel)
         i1 = next(i for i, l in enumerate(L) if l == "<x-table>")
-        j1 = next(i for i, l in enumerate(L) if l == "</x-table>")
-        self.ft = []  # (标签, 刑罚, 法条)
+        j1 = next(i for i in range(i1 + 1, len(L)) if L[i] == "</x-table>")
+        hdr = cells(L[i1 + 1])
+        self.has_evil = hdr == ["情节", "刑罚", "十恶", "法条"]
+        assert self.has_evil or hdr == ["情节", "刑罚", "法条"], "首表表头异常: %r" % (hdr,)
+        self.ft = []  # (情节, 刑罚, 十恶, 法条)
         for l in L[i1 + 2:j1]:
-            c = cells(l)
-            assert len(c) == 3 and re.fullmatch(r"\d+(\.\d+)?", c[2]), "首表行异常: " + l[:50]
-            assert c[1] in PEN_OK, "刑罚词外: " + c[1]
-            self.ft.append((c[0], c[1], c[2]))
-        assert self.ft, "首表无行"
-        i2 = j1 + 2
-        j2 = next(i for i, l in enumerate(L) if i > j1 and l == "</x-table>")
-        self.mt = {}
-        for l in L[i2 + 2:j2]:
-            c = cells(l)
-            assert len(c) == 6, "矩阵行列数异常: " + l[:50]
-            self.mt[c[0]] = c[1:]
-        assert len(self.mt) == 13 and all(k in self.mt for k in MK.values()), \
-            "矩阵应为 13 行凡人模板: %d" % len(self.mt)
-
-    def e_fold(self, name):
-        return [self.mt[MK[key]][j] for key, j in E_COLS[name]]
-
-
-def locate_cfile(b, override):
-    if override:
-        return override, None
-    pat = re.compile(r"^<h2>[^<]*犯" + re.escape(b.object) + r"</h2>$")
-    title = '<x-table title="' + (b.subject + "对" if b.subject else "对") + b.object + '的犯罪">'
-    h2hits, leafhits = [], []
-    for dirpath, _d, files in os.walk(os.path.join(ROOT, CTAB)):
-        for fn in files:
-            if not fn.endswith(".xml"):
+            if not l.strip():
                 continue
-            p = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
-            L = read(p)[1]
-            if any(pat.match(l) for l in L):
-                h2hits.append(p)
-            elif title in L and sum(1 for l in L if l.startswith("<x-table")) == 1:
-                leafhits.append(p)                     # 单表叶文件形（如 2-（奴婢犯）良人.xml）
-    if h2hits and leafhits:
-        return None, ["C h2 形与单表叶文件形并存，需人工定: %r / %r" % (h2hits, leafhits)]
-    if h2hits:
-        assert len(h2hits) == 1, "C 落点文件不唯一: %r" % h2hits
-        return h2hits[0], None
-    if leafhits:
-        assert len(leafhits) == 1, "C 叶文件不唯一: %r" % leafhits
-        return leafhits[0], None
-    return None, ["C 无 h2 犯客体 节文件、亦无单表叶文件——落点需人工定，SKIP（不新建文件）"]
+            c = cells(l)
+            if self.has_evil:
+                assert len(c) == 4, "首表行列数异常: " + l[:50]
+                lab, val, ev, art = c
+            else:
+                assert len(c) == 3, "首表行列数异常: " + l[:50]
+                lab, val, art = c
+                ev = "-"
+            assert val in PEN_OK, "刑罚词外: " + val
+            assert re.fullmatch(r"\d+(\.\d+)?", art), "法条列异常: " + l[:50]
+            self.ft.append((lab, val, ev, art))
+        assert self.ft, "首表无行"
+        tabs = [i for i, l in enumerate(L) if l == "<x-table>"]
+        self.mt = None
+        if len(tabs) >= 2:
+            i2 = tabs[1]
+            j2 = next(i for i in range(i2 + 1, len(L)) if L[i] == "</x-table>")
+            mh = cells(L[i2 + 1])
+            assert len(mh) == 6, "矩阵表头列数异常: " + L[i2 + 1][:50]
+            mt = {}
+            for l in L[i2 + 2:j2]:
+                if not l.strip():
+                    continue
+                c = cells(l)
+                assert len(c) == 6, "矩阵行列数异常: " + l[:50]
+                mt[c[0]] = c[1:]
+            assert len(mt) == 13 and all(k in mt for k in MK.values()), \
+                "矩阵应为 13 行凡人模板: %d" % len(mt)
+            self.mt = mt
+
+
+# ---------- B 4-量刑表 ----------
+def b_is_mine(b, s):
+    if s == b.b_prefix:
+        return True
+    return re.fullmatch(r"(?:（(?:斗殴|故殴)）)?" + re.escape(b.b_prefix) + r"（.*", s) is not None
+
+
+def seg_obj(b, s):
+    """任一主体该客体的段（含裸写主体）。"""
+    if s == b.b_obj:
+        return True
+    return re.fullmatch(r"(?:（(?:斗殴|故殴)）)?(?:（[^（）]*犯）)?" + re.escape(b.b_obj) + r"（.*",
+                        s) is not None
+
+
+def b_desired(b):
+    bfiles = discover_bfiles()
+    bare_w = False  # 该族是否有「未伤单行裸写主体」的历史形（8 个老亲属族）
+    for p0 in bfiles.values():
+        bom0, L0 = read(p0)
+        if any(cells(l) and cells(l)[0] == "殴打" and len(cells(l)) == 4 and
+               b.b_prefix in cells(l)[1].split(SEP) for l in L0):
+            bare_w = True
+            break
+    byfile = OrderedDict()
+    for lab, val, ev, art in b.ft:
+        if val == "无罪":
+            continue
+        pen = val[1:] if val.startswith("皆") else val
+        p = bfiles.get(pen)
+        assert p, "B 无刑罚文件「%s」（基准 %s）" % (pen, b.rel)
+        byfile.setdefault(p, []).append((lab, ev, art))
+    out = OrderedDict()
+    for p, rows in byfile.items():
+        sole = len(rows) == 1
+        groups = OrderedDict()
+        for lab, ev, art in rows:
+            seg = b.b_prefix if (lab == "未伤" and sole and bare_w) else mk_seg(b, lab)
+            groups.setdefault(((ev if b.has_evil else None), art), []).append(seg)
+        out[p] = groups
+    return out
+
+
+def b_reconcile_file(b, p, lines, groups):
+    idxs = [i for i, l in enumerate(lines)
+            if cells(l) and cells(l)[0] == "殴打" and len(cells(l)) == 4]
+    if not idxs:
+        if groups:
+            raise AssertionError("B 无 殴打行，无法定位插入位置: " + p)
+        return lines, 0
+    recs = OrderedDict()
+    for i in idxs:
+        c = cells(lines[i])
+        segs = c[1].split(SEP)
+        recs[i] = {"c": c, "segs": segs,
+                   "mine": set(j for j, s in enumerate(segs) if b_is_mine(b, s)),
+                   "obj": any(seg_obj(b, s) for s in segs),
+                   "action": None}
+    placed = set()
+    # pass 1：含本主体段的行按期望重接/剔除
+    for i in idxs:
+        r = recs[i]
+        if not r["mine"]:
+            continue
+        key = ((r["c"][2] if b.has_evil else None), r["c"][3])
+        if key in groups and key not in placed:
+            new_mine = groups[key]
+            placed.add(key)
+            out_segs = []
+            done = False
+            for j, s in enumerate(r["segs"]):
+                if j in r["mine"]:
+                    if not done:
+                        out_segs.extend(new_mine)
+                        done = True
+                else:
+                    out_segs.append(s)
+            if out_segs != r["segs"]:
+                r["action"] = ["殴打", SEP.join(out_segs), r["c"][2], r["c"][3]]
+        else:
+            out_segs = [s for j, s in enumerate(r["segs"]) if j not in r["mine"]]
+            if out_segs:
+                r["action"] = ["殴打", SEP.join(out_segs), r["c"][2], r["c"][3]]
+            else:
+                r["action"] = "del"
+    # pass 2：尚未落实的期望键 → 并入同键客体行，或按锚行新建
+    inserts = OrderedDict()
+    for key, segs_new in groups.items():
+        if key in placed:
+            continue
+        tgt = None
+        for i in idxs:
+            r = recs[i]
+            if r["action"] == "del":
+                continue
+            if ((r["c"][2] if b.has_evil else None), r["c"][3]) == key and r["obj"]:
+                tgt = r
+                break
+        if tgt is not None:
+            cur = tgt["action"][1].split(SEP) if tgt["action"] else tgt["segs"]
+            tgt["action"] = ["殴打", SEP.join(cur + segs_new), tgt["c"][2], tgt["c"][3]]
+            placed.add(key)
+            continue
+        anchor = None
+        for i in idxs:
+            r = recs[i]
+            if r["obj"] and r["action"] != "del":
+                anchor = i
+        if anchor is None:
+            for i in idxs:
+                r = recs[i]
+                if r["c"][3] == key[1] and r["action"] != "del":
+                    anchor = i
+        if anchor is None:
+            raise AssertionError("B 无该客体锚行（插入位置需人工定）: %s 键=%r" % (p, key))
+        ar = recs[anchor]
+        ev_new = key[0] if key[0] is not None else "-"
+        tmpl_line = slot_replace(lines[anchor], ar["action"]) if ar["action"] else lines[anchor]
+        newline = slot_replace(tmpl_line, ["殴打", SEP.join(segs_new), ev_new, key[1]])
+        inserts.setdefault(anchor, []).append(newline)
+        placed.add(key)
+    out = []
+    changed = 0
+    for i, line in enumerate(lines):
+        r = recs.get(i)
+        if r is not None and r["action"] is not None:
+            if r["action"] == "del":
+                changed += 1
+                continue
+            nl = slot_replace(line, r["action"])
+            if nl != line:
+                changed += 1
+            out.append(nl)
+        else:
+            out.append(line)
+        if i in inserts:
+            for nl in inserts[i]:
+                out.append(nl)
+                changed += 1
+    return out, changed
 
 
 def b_plan(b):
-    by_pen = {}
-    for lab, val, f in b.ft:
-        if pen(val) == "无罪":
-            continue
-        by_pen.setdefault(pen(val), []).append((lab, f))
-    plan, skips, notes = {}, [], {}
-    bfiles = discover_bfiles()
-    for name, labf in by_pen.items():
-        p = bfiles.get(name)
-        if p is None:
-            skips.append("B 无刑罚文件「%s」，%d 行 SKIP" % (name, len(labf)))
-            continue
-        assert len(set(f for _l, f in labf)) == 1, "同刑罚值法条不一: " + name
+    desired = b_desired(b)
+    res = OrderedDict()
+    for p in sorted(discover_bfiles().values()):
         bom, L = read(p)
-        grp = re.compile(r"^(?:（(?:斗殴|故殴)）)?(?:（[^（）]*犯）)?" + re.escape(b.object) + r"（.+")
-        rows = []
-        for i, l in enumerate(L):
-            c = cells(l)
-            if c and c[0] == "殴打" and any(grp.fullmatch(s) for s in c[1].split(SEP)):
-                rows.append((i, c))
-        segs = [mk_seg(b, lab) for lab, _f in labf]
-        if not rows:
-            skips.append("B %s 无 客体组行（插入位置需人工定），%d 段 SKIP" % (p, len(segs)))
+        has_mine = any(cells(l) and cells(l)[0] == "殴打" and len(cells(l)) == 4 and
+                       any(b_is_mine(b, s) for s in cells(l)[1].split(SEP)) for l in L)
+        g = desired.get(p, OrderedDict())
+        if not has_mine and not g:
             continue
-        keys = [(i, c) for i, c in rows if len(c) == 4 and c[2] == "-" and c[3] == labf[0][1]]
-        if keys:
-            assert len(keys) == 1, "同键行不唯一 %s: %r" % (p, [c[1][:40] for _i, c in keys])
-            plan[p] = {"mode": "merge", "idx": keys[0][0], "segs": segs, "pen": name}
+        newL, ch = b_reconcile_file(b, p, L, g)
+        if newL != L:
+            res[p] = (bom, newL, ch)
+    return res
+
+
+# ---------- C 5-尊卑相犯 ----------
+def discover_c_blocks():
+    blocks = []
+    for dirpath, _d, files in os.walk(full(CTAB)):
+        for fn in sorted(files):
+            if not fn.endswith(".xml"):
+                continue
+            p = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
+            bom, L = read(p)
+            words = re.findall(r'<word value="([^"]+)"', "\n".join(L))
+            cur_h2 = ""
+            for i, l in enumerate(L):
+                ls = l.lstrip("\ufeff")
+                if ls.startswith("<h2>"):
+                    cur_h2 = ls[4:ls.rindex("</h2>")] if "</h2>" in ls else ls[4:]
+                if ls.startswith("<x-table"):
+                    try:
+                        j = next(k for k in range(i + 1, len(L)) if L[k] == "</x-table>")
+                    except StopIteration:
+                        continue
+                    hdr = cells(L[i + 1]) if i + 1 < j else []
+                    agg = [k for k in range(i + 2, j)
+                           if cells(L[k]) and cells(L[k])[0] == "殴打"]
+                    if agg:
+                        mt = re.search(r'title="([^"]*)"', ls)
+                        blocks.append({"p": p, "bom": bom, "h2": cur_h2,
+                                       "title": mt.group(1) if mt else "",
+                                       "hdr": hdr, "agg": agg, "L": L, "words": words})
+    return blocks
+
+
+def norm_obj(s):
+    return re.sub(r"（[^（）]*）", "", s)
+
+
+def c_locate(b, blocks, override=None):
+    exp_labels = [("*" if (len(b.ft) == 1 and b.ft[0][0] == "未伤") else lab)
+                  for lab, _, _, _ in b.ft]
+    cands = []
+    for blk in blocks:
+        if override and blk["p"] != override:
+            continue
+        if blk["hdr"] not in (["罪行", "*", "法定刑", "十恶", "法条"],
+                              ["罪行", "*", "法定刑", "法条"]):
+            continue
+        blabels = [cells(blk["L"][k])[1] for k in blk["agg"]]
+        sc = 6 * sum((Counter(blabels) & Counter(exp_labels)).values())
+        if Counter(blabels) == Counter(exp_labels):
+            sc += 40
+        base = blk["p"].rsplit("/", 1)[-1][:-4]
+        base2 = re.sub(r"^\d+-", "", base)
+        subj, obj = b.subject, b.object
+        if obj in blk["words"]:
+            sc += 30
+        if subj and blk["h2"] == subj + "犯" + obj:
+            sc += 60
+        elif blk["h2"] and blk["h2"].endswith("犯" + obj) and subj and subj in blk["h2"]:
+            sc += 30
+        elif blk["h2"] and obj in blk["h2"]:
+            sc += 5
+        t = blk["title"]
+        if subj and t.startswith(subj + "对"):
+            sc += 40
+        if ("对" + obj) in t:
+            sc += 20
+        elif subj and obj in t:
+            sc += 0
+        if subj and subj in t:
+            sc += 5
+        if subj:
+            pat = "（%s犯）%s" % (subj, obj)
+            if base2 == pat:
+                sc += 60
+            elif base2.startswith(pat):
+                sc += 40
+        if base2 == obj:
+            sc += 50
+        elif base2.startswith(obj + "、"):
+            sc += 40
+        elif norm_obj(base2) == obj:
+            sc += 40
+        elif obj in base2:
+            sc += 8
+        if subj and subj in base2:
+            sc += 5
+        if obj in blk["p"]:
+            sc += 2
+        if subj and subj in blk["p"]:
+            sc += 2
+        cands.append((sc, blk))
+    if not cands:
+        raise AssertionError("C 无候选殴打块" + ("（--cfile=%s）" % override if override else ""))
+    cands.sort(key=lambda x: -x[0])
+    top = cands[0]
+    if len(cands) > 1 and cands[1][0] == top[0]:
+        raise AssertionError("C 候选不唯一: " + "；".join(
+            "%s[%s]=%d" % (x[1]["p"], x[1]["h2"], x[0]) for x in cands[:4]))
+    if top[0] < 20:
+        raise AssertionError("C 候选匹配度过低: %s score=%d" % (top[1]["p"], top[0]))
+    return top[1]
+
+
+def row_eq(o, d):
+    return len(o) == len(d) and all(dd is None or oo == dd for oo, dd in zip(o, d))
+
+
+def make_new_rows(L, idxs, desired):
+    old_rows = [cells(L[i]) for i in idxs]
+    old_by_label = {}
+    for k, r in enumerate(old_rows):
+        old_by_label.setdefault(r[1], k)
+    out = []
+    if len(idxs) == len(desired):
+        for k, d in enumerate(desired):
+            if old_rows[k][1] == d[1]:
+                j = k
+            elif d[1] in old_by_label:
+                j = old_by_label[d[1]]
+            else:
+                j = k
+            o = old_rows[j]
+            vals = [o[t] if d[t] is None else d[t] for t in range(len(o))]
+            out.append(slot_replace(L[idxs[j]], vals))
+        return out
+    tmpl = L[idxs[0]]
+    for d in desired:
+        vals = []
+        for t, v in enumerate(d):
+            if v is None:
+                k = old_by_label.get(d[1])
+                v = old_rows[k][t] if (k is not None and len(old_rows[k]) > t) else "-"
+            vals.append(v)
+        out.append(slot_replace(tmpl, vals))
+    return out
+
+
+def c_desired(b, has_evil_col):
+    single = len(b.ft) == 1 and b.ft[0][0] == "未伤"
+    out = []
+    for lab, val, ev, art in b.ft:
+        if has_evil_col:
+            out.append(["殴打", ("*" if single else lab), val, ev if b.has_evil else None, art])
         else:
-            plan[p] = {"mode": "insert", "anchor": rows[-1][0], "segs": segs, "pen": name,
-                       "row": TAB.join(["殴打", SEP.join(segs), "-", labf[0][1]])}
-        if any(s in cells(L[i])[1].split(SEP) for i, _c in rows for s in segs):
-            notes.setdefault(p, []).append("已含本主体段（幂等核对）")
-    return plan, skips, notes
+            assert not b.has_evil, "C 表无十恶列而基准有十恶值: %s %s" % (lab, ev)
+            out.append(["殴打", ("*" if single else lab), val, art])
+    return out
 
 
-def c_plan(b, cfile):
-    if cfile is None:
-        return None, []
-    bom, L = read(cfile)
-    want = [["殴打", lab, val, "-", f] for lab, val, f in b.ft]
-    if not any(l.startswith("<h2>") for l in L):           # 单表叶文件形：整文件即本客体表
-        i = next(k for k, l in enumerate(L) if l.startswith("<x-table"))
-        j = next(k for k in range(i, len(L)) if L[k] == "</x-table>")
-        got = [cells(x) for x in L[i + 2:j]]
-        return {"mode": "leafcheck", "span": (i, j), "got": got, "want": want}, None
-    hits = [i for i, l in enumerate(L) if l == "<h2>" + b.c_h2 + "</h2>"]
-    if hits:
-        assert len(hits) == 1, "C 既有节不唯一 " + cfile
-        i = hits[0]
-        assert L[i + 1] == "" and L[i + 2].startswith("<x-table"), "既有节结构异常 " + cfile
-        j = next(k for k in range(i + 2, len(L)) if L[k] == "</x-table>")
-        assert cells(L[i + 3]) == ["罪行", "*", "法定刑", "十恶", "法条"], "既有节表头异常 " + cfile
-        got = [cells(l) for l in L[i + 4:j]]
-        return {"mode": "check", "span": (i, j), "got": got, "want": want}, None
-    t = max(i for i, l in enumerate(L) if l.startswith("<x-table"))
-    hdr_line = L[t + 1]
-    assert [dw(x) for x in hdr_line.split(TAB)] == [7, 52, 15, 8, 4], "C 表头列宽应 7/52/15/8/4: %r" % hdr_line
-    title = (b.subject + "对" if b.subject else "对") + b.object + "的犯罪"
-    rows = [TAB.join([pad("殴打", 7), pad(lab, 52), pad(val, 15), pad("-", 8), f])
-            for lab, val, f in b.ft]
-    block = ["<h2>" + b.c_h2 + "</h2>", "",
-             '<x-table title="' + title + '">', hdr_line] + rows + ["</x-table>"]
-    return {"mode": "append", "block": block, "want": want}, None
+def c_plan(b, override=None):
+    blk = c_locate(b, discover_c_blocks(), override)
+    L = blk["L"]
+    desired = c_desired(b, blk["hdr"] == ["罪行", "*", "法定刑", "十恶", "法条"])
+    old_idx = blk["agg"]
+    old_rows = [cells(L[i]) for i in old_idx]
+    if len(old_rows) == len(desired) and all(row_eq(o, d) for o, d in zip(old_rows, desired)):
+        return OrderedDict(), blk
+    new_lines = make_new_rows(L, old_idx, desired)
+    oldset = set(old_idx)
+    first = old_idx[0]
+    out = L[:first] + new_lines + [L[k] for k in range(first, len(L)) if k not in oldset]
+    return OrderedDict([(blk["p"], (blk["bom"], out, len(old_idx) + len(new_lines)))]), blk
+
+
+# ---------- D 3-罪刑表 8-斗讼律/1-殴打.xml ----------
+def parse_d_blocks(L):
+    blocks = []
+    for i, l in enumerate(L):
+        if l == "<x-table>":
+            j = next(k for k in range(i + 1, len(L)) if L[k] == "</x-table>")
+            blocks.append({"start": i, "close": j,
+                           "hdr": cells(L[i + 1]) if i + 1 < j else []})
+    return blocks
+
+
+def d_target_cols(b):
+    """D 列 1 词形：默认 主体殴客体（裸客体=客体）；历史分词/合体别名见下。"""
+    if b.subject == "媵妾":
+        return ["媵殴" + b.object + SEP + "妾殴" + b.object]
+    if b.object == "媵妾":
+        return [b.subject + "殴媵", b.subject + "殴妾"]
+    if b.object in ("子之妻", "孙之妻"):
+        return ["子孙之妻"]
+    if b.object in ("子之妾", "孙之妾"):
+        return ["子孙之妾"]
+    return [b.d_col1]
+
+
+def d_desired(b, has_evil_col, col1):
+    out = []
+    for lab, val, ev, art in b.ft:
+        if has_evil_col:
+            out.append([col1, lab, val, ev if b.has_evil else None, art])
+        else:
+            assert not b.has_evil, "D 表无十恶列而基准有十恶值: %s %s" % (lab, ev)
+            out.append([col1, lab, val, art])
+    return out
+
+
+def apply_row_groups(L, groups_new):
+    out = []
+    pos = 0
+    for idxs, new_lines in sorted(groups_new, key=lambda g: g[0][0]):
+        assert idxs[0] >= pos
+        out.extend(L[pos:idxs[0]])
+        out.extend(new_lines)
+        pos = idxs[-1] + 1
+    out.extend(L[pos:])
+    return out
 
 
 def d_plan(b):
     bom, L = read(DTAB)
-    hits = [i for i, l in enumerate(L) if l == "<h3>" + b.object + "</h3>"]
-    if not hits:
-        return None, ["D 无 <h3>%s</h3> 节，SKIP（插入位置需人工定）" % b.object]
-    assert len(hits) == 1, "D h3 节不唯一: %r" % hits
-    t1 = next(i for i in range(hits[0], len(L)) if L[i].startswith("<x-table"))
-    t2 = next(i for i in range(t1, len(L)) if L[i] == "</x-table>")
-    rows = list(range(t1 + 2, t2))
-    gidx = [i for i in rows if (cells(L[i])[0] == b.object or cells(L[i])[0].endswith("殴" + b.object))]
-    want_cells = [[b.d_col1, lab, val, f] for lab, val, f in b.ft]
-    if not gidx:
-        return None, ["D %s 表内无 客体组行（插入位置需人工定），%d 行 SKIP" % (b.object, len(want_cells))]
-    anchor = gidx[-1]
-    aw = L[anchor].split(TAB)
-    assert len(aw) == 4, "D 锚行列数异常: %r" % L[anchor][:60]
-    want_lines = [TAB.join([mirror_form(b.d_col1, aw[0]), mirror_form(lab, aw[1]),
-                            mirror_form(val, aw[2]), f]) for lab, val, f in b.ft]
-    ours = [i for i in rows if cells(L[i])[0] == b.d_col1]
-    if ours:
-        got = [cells(L[i]) for i in ours]
-        return {"mode": "check", "got": got, "want_cells": want_cells}, None
-    return {"mode": "insert", "anchor": gidx[-1], "rows": want_lines, "want_cells": want_cells}, None
+    blocks = parse_d_blocks(L)
+    groups = []  # (blk, col1, [row idx])
+    for blk in blocks:
+        bycol = OrderedDict()
+        for k in range(blk["start"] + 2, blk["close"]):
+            c = cells(L[k])
+            if c and c[0] == b.d_col1:
+                bycol.setdefault(c[0], []).append(k)
+        for col, idxs in bycol.items():
+            groups.append((blk, col, idxs))
+    if not groups:
+        cols = d_target_cols(b)  # 历史分词/合体别名
+        for blk in blocks:
+            bycol = OrderedDict()
+            for k in range(blk["start"] + 2, blk["close"]):
+                c = cells(L[k])
+                if c and c[0] in cols:
+                    bycol.setdefault(c[0], []).append(k)
+            for col, idxs in bycol.items():
+                groups.append((blk, col, idxs))
+        if not groups:
+            raise AssertionError("D 无该客体行（客体=%s，别名=%r）: %s" % (b.d_col1, cols, DTAB))
+    gnew = []
+    for blk, col, idxs in groups:
+        assert idxs == list(range(idxs[0], idxs[-1] + 1)), "D 该客体行不连续: " + col
+        hdr = blk["hdr"]
+        has_evil_col = hdr == ["客体", "情节", "刑罚", "十恶", "法条"]
+        assert has_evil_col or hdr == ["客体", "情节", "刑罚", "法条"], "D 表头异常: %r" % (hdr,)
+        desired = d_desired(b, has_evil_col, col)
+        old_rows = [cells(L[k]) for k in idxs]
+        if len(old_rows) == len(desired) and all(row_eq(o, d) for o, d in zip(old_rows, desired)):
+            continue
+        new_lines = make_new_rows(L, idxs, desired)
+        gnew.append((idxs, new_lines))
+    if not gnew:
+        return OrderedDict()
+    out = apply_row_groups(L, gnew)
+    return OrderedDict([(DTAB, (bom, out, 1))])
 
 
-def e_plan(b, padw=None):
-    plan, skips = {}, []
+# ---------- E 转置七表 ----------
+def e_desired(b):
+    assert b.mt is not None
+    out = OrderedDict()
+    for name in EF:
+        out[name] = [b.mt[MK[key]][j] for key, j in E_COLS[name]]
+    return out
+
+
+def e_locate_cols(b):
+    if b.subject:
+        if b.object == "媵妾":
+            return [b.subject + "殴媵", b.subject + "殴妾"]
+        return [b.d_col1]
+    return None
+
+
+def e_plan_changes(b):
+    if b.mt is None:
+        return OrderedDict(), ["E 单表型无下表矩阵 → E SKIP"]
+    want = e_desired(b)
+    res = OrderedDict()
+    notes = []
+    cols = e_locate_cols(b)
     for name in EF:
         p = ETAB + "/" + name + ".xml"
         bom, L = read(p)
-        gidx = [i for i, l in enumerate(L)
-                if len(cells(l)) >= 2 and (cells(l)[1] == b.object or cells(l)[1].endswith("殴" + b.object))]
-        ours = [i for i, l in enumerate(L) if cells(l)[:2] == [b.object, b.e_col2]]
-        if not gidx:
-            skips.append("E %s 无 客体组行，SKIP（插入位置需人工定）" % name)
+        hits = []
+        for i, l in enumerate(L):
+            c = cells(l)
+            if len(c) < 2 or c[0] == "客体":
+                continue
+            if cols is not None:
+                if c[1] in cols:
+                    hits.append((i, c))
+            else:
+                if c[1] == b.object or (c[0] == b.object and c[1] == "*"):
+                    hits.append((i, c))
+        if not hits:
+            # 缺行 → 插在 col0==客体 的组末行后（无锚行则 SKIP）
+            anchor = None
+            for i, l in enumerate(L):
+                c = cells(l)
+                if not c or c[0] == "客体":
+                    continue
+                if c[0] == b.object:
+                    anchor = i
+            if anchor is None:
+                notes.append("E %s 无该客体行且无锚行 → SKIP（插入位置需人工定）" % name)
+                continue
+            newrow = TAB.join([b.object, b.e_col2] + want[name])
+            newL = L[:anchor + 1] + [newrow] + L[anchor + 1:]
+            res[p] = (bom, newL, 1)
             continue
-        want = b.e_fold(name)
-        if ours:
-            assert len(ours) == 1, "E %s 本主体行应恰 1: %d" % (name, len(ours))
-            plan[name] = {"p": p, "mode": "check", "idx": ours[0],
-                          "got": cells(L[ours[0]])[2:], "want": want}
-        else:
-            a = gidx[-1]
-            acells = L[a].split(TAB)[2:]
-            assert len(acells) == len(want), "E %s 锚行列数 %d != 期望 %d" % (name, len(acells), len(want))
-            vals = [pad(v, padw) if padw else mirror_form(v, ac) for v, ac in zip(want, acells)]
-            plan[name] = {"p": p, "mode": "insert", "anchor": a, "want": want,
-                          "row": TAB.join([b.object, b.e_col2] + vals)}
-    return plan, skips
+        exp_n = len(cols) if cols is not None else 1
+        assert len(hits) == exp_n, "E %s 该客体行数应为 %d（找到 %d）" % (name, exp_n, len(hits))
+        repl = {}
+        for i, c in hits:
+            vals = c[2:]
+            if vals == want[name]:
+                continue
+            assert len(vals) == len(want[name]), "E %s 列数不符: %d vs %d" % (
+                name, len(vals), len(want[name]))
+            repl[i] = slot_replace(L[i], c[:2] + want[name])
+        if not repl:
+            continue
+        newL = [repl.get(i, l) for i, l in enumerate(L)]
+        res[p] = (bom, newL, len(repl))
+    return res, notes
 
 
 # ---------- 汇总 ----------
-def load_all(b, override, padw=None):
-    bp, bs, bn = b_plan(b)
-    bn = ["%s %s" % (p, n) for p, ns in bn.items() for n in ns]
-    cfile, cs0 = locate_cfile(b, override)
-    cp, cs1 = c_plan(b, cfile)
-    dp, ds = d_plan(b)
-    ep, es = e_plan(b, padw)
-    return bp, bs + bn, cp, (cs0 or []) + (cs1 or []), dp, ds, ep, es, cfile
+def load_all(b, override=None):
+    changes = OrderedDict()
+    notes = []
+    try:
+        changes.update(b_plan(b))
+    except AssertionError as e:
+        notes.append("B FAIL: " + str(e))
+    try:
+        cp, bt = c_plan(b, override)
+        changes.update(cp)
+    except AssertionError as e:
+        notes.append("C FAIL: " + str(e))
+    try:
+        changes.update(d_plan(b))
+    except AssertionError as e:
+        notes.append("D FAIL: " + str(e))
+    try:
+        ep, en = e_plan_changes(b)
+        changes.update(ep)
+        notes += en
+    except AssertionError as e:
+        notes.append("E FAIL: " + str(e))
+    return changes, notes
 
 
-def report_skips(*lists):
-    for s in [x for lst in lists if lst for x in lst]:
-        print("SKIP", s)
+def describe_change(p, old_lines, new_lines):
+    oldset = Counter(old_lines)
+    newset = Counter(new_lines)
+    added = newset - oldset
+    removed = oldset - newset
+    print("  %s：-%d 行/ +%d 行" % (p, sum(removed.values()), sum(added.values())))
+    for l in list(removed)[:3]:
+        if l.strip():
+            print("    - " + show(l)[:140])
+    for l in list(added)[:3]:
+        if l.strip():
+            print("    + " + show(l)[:140])
 
 
-# ---------- 三个动作 ----------
-def plan_cmd(b, override, padw=None):
-    bp, bn, cp, cs, dp, ds, ep, es, cfile = load_all(b, override, padw)
-    print("基准 %s：主体=%s 客体=%s；首表 %d 行 @%s；矩阵 13 行" %
-          (b.rel, b.subject or "（无）", b.object, len(b.ft), b.ft[0][2]))
-    report_skips(bn, cs, ds, es)
-    for p, d in bp.items():
-        bom, L = read(p)
-        if d["mode"] == "merge":
-            cur = cells(L[d["idx"]])[1].split(SEP)
-            miss = [s for s in d["segs"] if s not in cur]
-            print("== B [%s] %s：并格行 %s" % (d["pen"], p, "已含全部段" if not miss else "追加 " + show(SEP.join(miss))))
-        else:
-            print("== B [%s] %s：组末行（%d）后新行 %s" % (d["pen"], p, d["anchor"] + 1, show(d["row"])))
-    if cp is not None and cp["mode"] == "append":
-        print("== C %s：末尾追加节（节前空行）" % cfile)
-        for l in cp["block"]:
-            print("  +", show(l))
-    elif cp is not None:
-        same = cp["got"] == cp["want"]
-        print("== C %s：既有节 %s" % (cfile, "已一致" if same else "与基准不一致（apply 拒写，先人工核对）"))
-        if not same:
-            for g in cp["got"]:
-                print("  -", show(TAB.join(g)))
-            for w in cp["want"]:
-                print("  +", show(TAB.join(w)))
-    if dp is not None and dp["mode"] == "insert":
-        print("== D：h3 %s 组末行（%d）后 +%d 行" % (b.object, dp["anchor"] + 1, len(dp["rows"])))
-        for l in dp["rows"]:
-            print("  +", show(l))
-    elif dp is not None:
-        same = dp["got"] == dp["want_cells"]
-        print("== D：既有行 %s" % ("已一致" if same else "与基准不一致（apply 拒写，先人工核对）"))
-        if not same:
-            for g in dp["got"]:
-                print("  -", show(TAB.join(g)))
-            for w in dp["want_cells"]:
-                print("  +", show(TAB.join(w)))
-    for name in EF:
-        d = ep[name]
-        if d["mode"] == "insert":
-            print("== E %s：组末行（%d）后 %s" % (name, d["anchor"] + 1, show(d["row"])))
-        else:
-            same = d["got"] == d["want"]
-            print("== E %s：既有行 %s" % (name, "已一致" if same else
-                                          "与基准不一致（apply 拒写）: %r vs %r" % (d["got"], d["want"])))
-    hit = [i + 1 for i, l in enumerate(read_cfg()) if l == b.object]
-    print("config 客体「%s」：%s（冻结区只读，不代排改）" %
-          (b.object, ("第 %d 位" % hit[0]) if hit else "未收录——如需排序请用户示下"))
+def plan_cmd(b, override=None):
+    changes, notes = load_all(b, override)
+    print("基准 %s：主体=%s 客体=%s；首表 %d 行%s；矩阵 %s" % (
+        b.rel, b.subject or "（无）", b.object, len(b.ft),
+        "（含十恶列）" if b.has_evil else "",
+        "13 行" if b.mt is not None else "无（单表型）"))
+    for n in notes:
+        print("SKIP/FAIL:", n)
+    if not changes:
+        print("PLAN：四处投影已与基准一致，无改动")
+    else:
+        for p, (bom, newL, ch) in changes.items():
+            bom0, oldL = read(p)
+            describe_change(p, oldL, newL)
+    fails = [n for n in notes if "FAIL" in n]
+    return 1 if fails else 0
 
 
-def apply_cmd(b, override, padw=None):
-    bp, bn, cp, cs, dp, ds, ep, es, cfile = load_all(b, override, padw)
-    report_skips(bn, cs, ds, es)
-    tgts = list(bp) + ([cfile] if cp else []) + ([DTAB] if dp else []) + [d["p"] for d in ep.values()]
-    for p in dict.fromkeys(tgts):
-        assert git_status(p) == b"", "目标文件有未提交改动，先提交或还原: " + p
-    for p, d in bp.items():
-        bom, L = read(p)
-        if d["mode"] == "merge":
-            toks = L[d["idx"]].split(TAB)
-            slots = [k for k, t in enumerate(toks) if t.strip()]
-            cur = toks[slots[1]].strip().split(SEP)
-            miss = [s for s in d["segs"] if s not in cur]
-            if not miss:
-                print("B 无改动", p)
-                continue
-            newv = SEP.join(cur + miss)
-            oldw = dw(toks[slots[1]])
-            toks[slots[1]] = pad(newv, oldw) if oldw >= dw(newv) else newv
-            L[d["idx"]] = TAB.join(toks)
-            write(p, bom, L)
-            print("B [%s] 并格 +%d 段" % (d["pen"], len(miss)), p)
-        else:
-            L.insert(d["anchor"] + 1, d["row"])
-            write(p, bom, L)
-            print("B [%s] 组末新行" % d["pen"], p)
-    if cp is not None and cp["mode"] == "append":
-        bom, L = read(cfile)
-        assert L[-1] == "" and L[-2] == "</x-table>", "C 文件尾形异常（应 </x-table>＋尾空行） " + cfile
-        write(cfile, bom, L[:-1] + [""] + cp["block"] + [""])
-        print("C 追加节 %d 行（节前空行）" % len(cp["block"]), cfile)
-    elif cp is not None:
-        assert cp["got"] == cp["want"], "C 既有节与基准不一致（apply 拒写，先人工核对）: " + cfile
-        print("C 无改动", cfile)
-    if dp is not None and dp["mode"] == "insert":
-        bom, L = read(DTAB)
-        L[dp["anchor"] + 1:dp["anchor"] + 1] = dp["rows"]
-        write(DTAB, bom, L)
-        print("D +%d 行" % len(dp["rows"]), DTAB)
-    elif dp is not None:
-        assert dp["got"] == dp["want_cells"], "D 既有行与基准不一致（apply 拒写，先人工核对）"
-        print("D 无改动", DTAB)
-    for name in EF:
-        d = ep[name]
-        if d["mode"] == "insert":
-            bom, L = read(d["p"])
-            L.insert(d["anchor"] + 1, d["row"])
-            write(d["p"], bom, L)
-            print("E %s 组末新行" % name, d["p"])
-        else:
-            assert d["got"] == d["want"], "E %s 既有行与基准不一致（apply 拒写）: %r vs %r" % (
-                name, d["got"], d["want"])
-            print("E %s 无改动" % name)
+def apply_cmd(b, override=None):
+    changes, notes = load_all(b, override)
+    for n in notes:
+        print("SKIP/FAIL:", n)
+    fails = [n for n in notes if "FAIL" in n]
+    if fails:
+        print("FAIL：存在无法定位/不唯一的层，未写入任何文件")
+        return 1
+    for p in changes:
+        st = git_status(p)
+        assert st == b"", "目标文件有未提交改动，先提交或还原: " + p
+    for p, (bom, newL, ch) in changes.items():
+        write(p, bom, newL)
+        print("WROTE", p)
+    if not changes:
+        print("APPLY：无改动")
+    return 0
 
 
-def verify_cmd(b, override, padw=None):
-    bp, bn, cp, cs, dp, ds, ep, es, cfile = load_all(b, override, padw)
-    report_skips(bn, cs, ds, es)
-    # B：段 1:1 且不漂移；非本主体行 == HEAD
-    seg2val = {}
-    for lab, val, f in b.ft:
-        if pen(val) != "无罪":
-            seg2val[mk_seg(b, lab)] = pen(val)
-    allsegs = list(seg2val)
-    for p in discover_bfiles().values():
-        bom, L = read(p)
-        m = lambda l: len(cells(l)) >= 2 and any(s in cells(l)[1].split(SEP) for s in allsegs)
-        touched = [l for l in L if m(l)]
-        if not touched:
-            continue
-        name = re.sub(r"^\d+-", "", os.path.basename(p)[:-4])
-        for l in touched:
-            for s in [x for x in cells(l)[1].split(SEP) if x in seg2val]:
-                assert seg2val[s] == name, "B 段漂移（段现于它刑罚文件）: %s @%s 应 @%s" % (s, name, seg2val[s])
-        if p in bp:
-            d = bp[p]
-            mine = [x for x in touched if any(s in cells(x)[1].split(SEP) for s in d["segs"])]
-            got = []
-            for l in mine:
-                got += [x for x in cells(l)[1].split(SEP) if x in d["segs"]]
-            assert len(got) == len(d["segs"]) and set(got) == set(d["segs"]), "B 段缺/重 %s: %r" % (p, got)
-        assert strip_ours(L, m) == strip_ours(head(p), m), "非本主体行被改 " + p
-        print("B OK", p, len(touched), "行")
-    if cp is not None:
-        bom, L = read(cfile)
-        if cp["mode"] == "leafcheck":
-            i, j = cp["span"]
-            assert [cells(x) for x in L[i + 2:j]] == cp["want"], "C 叶表落后于基准（先 apply）: " + cfile
-            assert L == head(cfile), "C 叶文件被改 " + cfile
-            print("C OK（叶）", cfile, j - i - 2, "行")
-        else:
-            h2line = "<h2>" + b.c_h2 + "</h2>"
-            i = next(k for k, l in enumerate(L) if l == h2line)
-            j = next(k for k in range(i, len(L)) if L[k] == "</x-table>")
-            assert L[i + 1] == "", "C 节前缺空行 " + cfile
-            assert [cells(x) for x in L[i + 4:j]] == cp["want"], "C 节落后于基准（先 apply）: " + cfile
-
-            def cut(lines):
-                a = next((k for k, l in enumerate(lines) if l == h2line), None)
-                if a is None:
-                    return lines
-                z = next(k for k in range(a, len(lines)) if lines[k] == "</x-table>")
-                return lines[:a] + lines[z + 1:]
-            assert cut(L) == cut(head(cfile)), "C 非本节内容被改 " + cfile
-            print("C OK", cfile, j - i - 4, "行")
-    if dp is not None:
-        bom, L = read(DTAB)
-        m = lambda l: cells(l) and cells(l)[0] == b.d_col1
-        mine = [l for l in L if m(l)]
-        assert [cells(l) for l in mine] == dp["want_cells"], "D 行落后于基准（先 apply）"
-        assert strip_ours(L, m) == strip_ours(head(DTAB), m), "非本主体行被改 " + DTAB
-        print("D OK", len(mine), "行")
-    for name in EF:
-        d = ep[name]
-        bom, L = read(d["p"])
-        m = lambda l: len(cells(l)) >= 2 and cells(l)[0] == b.object and cells(l)[1] == b.e_col2
-        mine = [l for l in L if m(l)]
-        assert len(mine) == 1, "E %s 本主体行应恰 1: %d" % (name, len(mine))
-        assert cells(mine[0])[2:] == d["want"], "E %s 落后于基准（先 apply）: %r vs %r" % (
-            name, cells(mine[0])[2:], d["want"])
-        assert strip_ours(L, m) == strip_ours(head(d["p"]), m), "非本主体行被改 " + d["p"]
-        print("E OK", name, len(d["want"]), "格")
-    print("VERIFY OK：基准 %d 行 ↔ B/C/D/E 四投影一致；非本主体内容==HEAD" % len(b.ft))
+def verify_cmd(b, override=None):
+    changes, notes = load_all(b, override)
+    for n in notes:
+        print("SKIP/FAIL:", n)
+    fails = [n for n in notes if "FAIL" in n]
+    if changes:
+        for p in changes:
+            print("DIFF", p)
+        print("VERIFY FAIL：投影与基准不一致（先 apply）")
+        return 1
+    if fails:
+        print("VERIFY FAIL：存在无法定位/不唯一的层")
+        return 1
+    print("VERIFY OK：基准 %d 行 ↔ B/C/D/E 四处投影一致（全量同步零差异）" % len(b.ft))
+    return 0
 
 
 def main():
     args = sys.argv[1:]
     cmd = args[0] if args else ""
     rel = None
-    padw = None
     override = None
     k = 1
     while k < len(args):
         if args[k] == "--cfile":
-            override = args[k + 1]
+            override = args[k + 1].replace("\\", "/")
             k += 2
         elif args[k] == "--pad-width":
-            padw = int(args[k + 1])
-            k += 2
+            k += 2  # 兼容旧参；全量同步以原行骨架为宽度基准，不再需要
         else:
             assert rel is None, "多余参数: " + args[k]
             rel = args[k]
@@ -571,14 +807,14 @@ def main():
     if cmd not in ("plan", "apply", "verify") or rel is None:
         print(__doc__)
         raise SystemExit(2)
-    assert os.path.exists(full(rel)), "基准文件不存在: " + rel
     b = Baseline(rel)
     if cmd == "plan":
-        plan_cmd(b, override, padw)
+        rc = plan_cmd(b, override)
     elif cmd == "apply":
-        apply_cmd(b, override, padw)
+        rc = apply_cmd(b, override)
     else:
-        verify_cmd(b, override, padw)
+        rc = verify_cmd(b, override)
+    raise SystemExit(rc)
 
 
 if __name__ == "__main__":
