@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """sync_yanmei.py —— 厌魅 全链路同步（sync-sentencing 可复用脚本）
 
 以罪刑表 `src/附录/3-罪刑表/7-贼盗律/264.1-厌魅.xml` 单表（表头 客体|情节|法定刑|十恶|法条）
@@ -98,6 +98,12 @@ def head(p):
     return b.decode("utf-8").split(CRLF)
 
 
+def peek(p):
+    """宽容读取（供全树扫描）：容忍 BOM 与混合换行，不查编码规范。"""
+    b = open(full(p), "rb").read()
+    return b.decode("utf-8-sig").replace(CRLF, "\n").split("\n")
+
+
 def git_status(p):
     return subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--", p],
                           capture_output=True).stdout.strip()
@@ -165,9 +171,18 @@ def show(line):
 # ---------- 基准 ----------
 def baseline():
     L = read(BASE)
-    i0 = next(i for i, l in enumerate(L) if l.startswith("<x-table"))
-    j0 = next(i for i, l in enumerate(L) if l.startswith("</x-table"))
-    assert cells(L[i0 + 1]) == HDR, "基准表头不符: %r" % cells(L[i0 + 1])
+    blks, i = [], 0
+    while i < len(L):
+        if L[i].startswith("<x-table"):
+            j = next(k for k in range(i, len(L)) if L[k].startswith("</x-table"))
+            blks.append((i, j))
+            i = j + 1
+        else:
+            i += 1
+    # 双表文件：按表头选明细表（上表矩阵 客体×情节 转置形不在本脚本范围，不读不改）
+    det = [b for b in blks if cells(L[b[0] + 1]) == HDR]
+    assert len(det) == 1, "明细表唯一: %d" % len(det)
+    i0, j0 = det[0]
     rows = [cells(l) for l in L[i0 + 2:j0]]
     assert rows and all(len(r) == 5 for r in rows), "基准行列数异常"
     assert len(set((r[0], r[1]) for r in rows)) == len(rows), "基准 (客体,情节) 有重复"
@@ -278,7 +293,7 @@ def leftovers(plan_b, plan_c):
                 if not fn.endswith(".xml"):
                     continue
                 p = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
-                if p not in known and any(is_ym(l) for l in read(p)):
+                if p not in known and any(is_ym(l) for l in peek(p)):
                     out.append(tag + " " + p)
     return out
 

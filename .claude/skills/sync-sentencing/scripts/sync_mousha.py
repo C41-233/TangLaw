@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """sync_mousha.py —— 谋杀 全链路同步（sync-sentencing 可复用脚本）
 
 以罪刑表 `src/附录/3-罪刑表/7-贼盗律/256-谋杀.xml` 的**下表**（明细表，表头
