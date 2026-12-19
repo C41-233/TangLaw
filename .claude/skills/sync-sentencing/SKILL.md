@@ -276,6 +276,8 @@ description: >
   - 用法：`python scripts/scan_merge.py [--root <仓库根>]`
 - **`scripts/restore_head.py`** — 把误改的同量表文件还原为 HEAD 精确字节（只读 `git show`，不触碰 checkout/reset）；未给路径时默认作用于 `src/附录/4-量刑表`。
   - 用法：`python scripts/restore_head.py [<路径/目录>] [--only <文件子串>]`
+- **`scripts/sync_yanmei.py`** — 厌魅 全链路同步（2026-12-19 新增，基准驱动可复用）：以罪刑表 `264.1-厌魅.xml` 单表（客体|情节|法定刑|十恶|法条）为基准，重写 `4-量刑表`/`5-尊卑相犯` 的厌魅块——B 段形 `客体（情节）`（情节逐字照基准）、同刑罚文件内 同客体+同十恶+同法条 并为一行（格内字面 `\n` 分行、段与行序＝基准行序）、刑罚文件按法定刑（去「皆」）按文件名自动定位；C 逐行镜像，落盘保形幂等（格值全同→原行字节保留／同行数→槽位替换保留 Tab 骨架／行数变→流式重建）。`plan` 只读预览（含 SKIP 与「C 侧无文件客体」报告）；`apply` 落盘（目标文件须无未提交改动）；`verify` 校验落盘==目标＋基准行↔投影段 1:1＋非目标行与 UNTOUCHED 文件==HEAD。基准变更（加客体/改值/排序）后直接重跑 plan→apply→verify；B/C 无既有厌魅块的客体标 SKIP、脚本不新建文件（新建 5-尊卑相犯 文件须用户显式授权后登记进脚本 CFILES）。诅咒（264.2）同类改造可复制本脚本改 BASE 与 STAGES/SHIE_OK 词表。
+  - 用法：`python scripts/sync_yanmei.py plan|apply|verify`（仓库根执行）
 
 > ⚠️ Windows 中文路径下 `git show HEAD:<path>` 须用正斜杠（`os.path.join()` 的反斜杠会找不到路径返回空、据此"恢复"会误清空文件），详见「实操技术教训」第 9 条。
 
