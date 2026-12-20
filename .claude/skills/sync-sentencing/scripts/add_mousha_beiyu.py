@@ -29,7 +29,8 @@ add_mousha_beiyu.py —— 谋杀卑幼新客体一键落地（可复用脚本�
      （意图杀人=谋杀预谋−2、意图杀人致伤=谋杀致伤−2、意图致人疾苦=再−2、
      意图致人疾苦致伤=再−2、两致死档=谋杀死刑档不减等；十恶：厌魅 意图杀人三档
      不道\\n不睦、诅咒 不睦、疾苦一律 -；法条 264）。
-  5. 插入位＝config/客体优先级.txt 序（完美匹配→最长前缀匹配；拆分链剥
+  5. 插入位＝config/客体优先级.txt 序（精确匹配→组合匹配〔客体名按 、 拆分各部分精确
+     命中取最前位，含 = 合并类合成名；2026-12-20 改，不再前缀匹配〕；拆分链剥
      （主体谋杀）标记随基名取序；未收录 FAIL）。
   6. C 侧 5-尊卑相犯 落 目录 -.xml（基名映射见 CMAP，未收录 FAIL）：
      播种 谋杀N行（无刃差 3/刃差 6）＋厌魅6行＋诅咒6行——拆分链按主体路由到「主体对完整名的犯罪」
@@ -260,20 +261,31 @@ def config_list():
     return out
 
 
+def config_rank_map(cl):
+    """config 名称→序位：普通行取本名；= 合并类行取合成名（= 左侧）。
+    2026-12-20 用户定：不再前缀匹配，以精确匹配为准、支持组合匹配。"""
+    pos = {}
+    for i, s in enumerate(cl):
+        name = s.split("=", 1)[0].strip()
+        assert name and name not in pos, "config 客体重名: " + name
+        pos[name] = i
+    return pos
+
+
 def cindex(cl, k):
-    """config 序位：拆分链剥 （主体谋杀） 标记随基名取序；再完美匹配→最长前缀匹配。"""
+    """config 序位（2026-12-20 规则）：拆分链剥 （主体谋杀） 标记随基名取序；
+    精确匹配（含 = 合并类合成名）；无精确 → 组合匹配：按 、 拆分，各部分均须
+    精确命中，取各部分最前位。不再前缀匹配。"""
     m = split_of(k)
-    if m and m[1] in cl:
-        return cl.index(m[1])
-    if k in cl:
-        return cl.index(k)
-    best = None
-    for i, p in enumerate(cl):
-        if k.startswith(p) and (best is None or len(p) > len(cl[best])):
-            best = i
-    if best is None:
-        fail("客体不在 config/客体优先级.txt（无完美/前缀匹配，拆分链亦未随基名命中）: " + k)
-    return best
+    if m:
+        k = m[1]
+    pos = config_rank_map(cl)
+    if k in pos:
+        return pos[k]
+    parts = k.split("、")
+    if len(parts) > 1 and all(p in pos for p in parts):
+        return min(pos[p] for p in parts)
+    fail("客体不在 config/客体优先级.txt（无精确/组合匹配，拆分链亦未随基名命中）: " + k)
 
 
 def insert_rel(rows, ke, cl, two_lead=False):
