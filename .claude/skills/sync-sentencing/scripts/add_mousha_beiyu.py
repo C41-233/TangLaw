@@ -514,20 +514,20 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
         for q, v, vy in (("预谋", yu, yu_y), ("致伤", shang, shang_y), ("致死", si, si_y)):
             dn_vals.append(lead + [q, v, "不睦", "253.1"])
             dn_vals.append(lead + ["（用刃）" + q, vy, "不睦", "253.1"])
-    mx_vals_ym = [ke, k_sha, k_shang, si, kb_sha, kb_shang, si, "×"]
+    mx_vals_ym = lead + [k_sha, k_shang, si, kb_sha, kb_shang, si, "×"]
     mx_vals_zz = list(mx_vals_ym)
-    dt_vals_ym = [[ke, "意图杀人", k_sha, "不道\\n不睦", "264"],
-                  [ke, "意图杀人致伤", k_shang, "不道\\n不睦", "264"],
-                  [ke, "意图杀人致死", si, "不道\\n不睦", "264"],
-                  [ke, "意图致人疾苦", kb_sha, "-", "264"],
-                  [ke, "意图致人疾苦致伤", kb_shang, "-", "264"],
-                  [ke, "意图致人疾苦致死", si, "-", "264"]]
-    dt_vals_zz = [[ke, "意图杀人", k_sha, "不睦", "264"],
-                  [ke, "意图杀人致伤", k_shang, "不睦", "264"],
-                  [ke, "意图杀人致死", si, "不睦", "264"],
-                  [ke, "意图致人疾苦", kb_sha, "-", "264"],
-                  [ke, "意图致人疾苦致伤", kb_shang, "-", "264"],
-                  [ke, "意图致人疾苦致死", si, "-", "264"]]
+    dt_vals_ym = [lead + ["意图杀人", k_sha, "不道\\n不睦", "264"],
+                  lead + ["意图杀人致伤", k_shang, "不道\\n不睦", "264"],
+                  lead + ["意图杀人致死", si, "不道\\n不睦", "264"],
+                  lead + ["意图致人疾苦", kb_sha, "-", "264"],
+                  lead + ["意图致人疾苦致伤", kb_shang, "-", "264"],
+                  lead + ["意图致人疾苦致死", si, "-", "264"]]
+    dt_vals_zz = [lead + ["意图杀人", k_sha, "不睦", "264"],
+                  lead + ["意图杀人致伤", k_shang, "不睦", "264"],
+                  lead + ["意图杀人致死", si, "不睦", "264"],
+                  lead + ["意图致人疾苦", kb_sha, "-", "264"],
+                  lead + ["意图致人疾苦致伤", kb_shang, "-", "264"],
+                  lead + ["意图致人疾苦致死", si, "-", "264"]]
 
     # ---- 基准编辑计划 ----
     edits = []
@@ -555,17 +555,17 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
         assert len(bl) == 2, p + " 应双表"
         (ma, mb), (ta, tb) = bl
         mh = cells(L[ma + 1])
-        assert mh[0] == "客体" and len(mh) == 8 and mh[7] == "为求爱媚", p + " 矩阵表头异形"
-        assert cells(L[ta + 1]) == HDR5, p + " 明细表头异形"
+        assert mh[0] == "客体" and len(mh) == 9 and mh[1] == "*" and mh[8] == "为求爱媚", p + " 矩阵表头异形（拆两列）"
+        assert cells(L[ta + 1]) == HDR6, p + " 明细表头异形（拆两列）"
         mx_rows = [l for l in L[ma + 2:mb] if cells(l)]
         dt_rows = [l for l in L[ta + 2:tb] if cells(l)]
         if new_mode:
-            at_m = ma + 2 + insert_rel(mx_rows, ke, cl)
-            at_t = ta + 2 + insert_rel(dt_rows, ke, cl)
+            at_m = ma + 2 + insert_rel(mx_rows, ke, cl, two_lead=True)
+            at_t = ta + 2 + insert_rel(dt_rows, ke, cl, two_lead=True)
             vals = mx_vals_ym if p == YANMEI else mx_vals_zz
             dts = dt_vals_ym if p == YANMEI else dt_vals_zz
-            edits.append((p, [(at_m, [flow_mkline(vals, col_targets(mx_rows, 8))]),
-                              (at_t, [flow_mkline(v, col_targets(dt_rows, 5)) for v in dts])]))
+            edits.append((p, [(at_m, [flow_mkline(vals, col_targets(mx_rows, 9))]),
+                              (at_t, [flow_mkline(v, col_targets(dt_rows, 6)) for v in dts])]))
 
     if dry:
         print("---- dry 预览（链 %s%s，不写盘不提交不同步） ----" % (ke, subj_tag))
@@ -634,9 +634,9 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
             later = [i for i in data if cells(L[i]) and cells(L[i])[0] in LATER_BLOCKS]
             assert later, "C 5列表无后继罪行块可定位: " + c_path
             tg = col_targets(data_rows, 5)
-            c_dn = [["谋杀"] + v[1:] for v in dn_vals]   # C 行 col0=罪行（非客体名）
-            c_ym = [["厌魅"] + v[1:] for v in dt_vals_ym]
-            c_zz = [["诅咒"] + v[1:] for v in dt_vals_zz]
+            c_dn = [["谋杀"] + v[2:] for v in dn_vals]   # C 行 col0=罪行；值行跳过拆两列两前列
+            c_ym = [["厌魅"] + v[2:] for v in dt_vals_ym]
+            c_zz = [["诅咒"] + v[2:] for v in dt_vals_zz]
             rows = ([flow_mkline(v, tg) for v in c_dn] + [""]
                     + [flow_mkline(v, tg) for v in c_ym] + [""]
                     + [flow_mkline(v, tg) for v in c_zz] + [""])
@@ -645,9 +645,9 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
             print("C 播种（5列%s插于后继块前）"
                   % ("主体表「%s」" % table_title(L[a0]) if ch["subj"] else "首表"), c_path)
         elif n == 4 and not ch["subj"]:
-            c_dn = [["谋杀"] + v[1:] for v in dn_vals]
-            c_ym = [["厌魅"] + v[1:] for v in dt_vals_ym]
-            c_zz = [["诅咒"] + v[1:] for v in dt_vals_zz]
+            c_dn = [["谋杀"] + v[2:] for v in dn_vals]
+            c_ym = [["厌魅"] + v[2:] for v in dt_vals_ym]
+            c_zz = [["诅咒"] + v[2:] for v in dt_vals_zz]
             blk = (['<x-table title="尊长对%s的犯罪">' % c_full,
                     "罪行\t*\t法定刑\t十恶\t法条"]
                    + [TAB.join(v) for v in c_dn] + [""]

@@ -53,7 +53,8 @@ ZUI = "厌魅"  # 当前罪行
 BASE = CRIMES[ZUI][0]
 BTAB = "src/附录/4-量刑表"
 CTAB = "src/附录/5-尊卑相犯"
-HDR = ["客体", "情节", "法定刑", "十恶", "法条"]
+HDR = ["客体", "*", "情节", "法定刑", "十恶", "法条"]
+# 2026-12-20 用户裁罪刑表拆两列：第一列裸客体、第二列 主体+本罪+客体（父母厌魅子/父母诅咒子；单主体 *）
 # 厌魅/诅咒 的情节词表（组内固定序）；出现词外语义时先改这里并人工确认
 STAGES = ["意图杀人", "意图杀人致伤", "意图杀人致死",
           "意图致人疾苦", "意图致人疾苦致伤", "意图致人疾苦致死", "为求爱媚"]
@@ -85,7 +86,7 @@ CFILES = OrderedDict([
     ("2-亲属/6-缌麻/1-缌麻尊长/-.xml", ["缌麻尊长"]),
     ("3-良贱/2-主人/2-主人之期亲.xml", ["主人之期亲"]),
     ("3-良贱/2-主人/4-主人之小功亲/1-主人之外祖父母.xml", ["主人之外祖父母"]),
-    ("3-良贱/5-旧主.xml", ["旧主"]),
+    ("3-良贱/5-旧主.xml", ["旧主"]),
     ("2-亲属/1-父母子女/2-子女/-.xml", {"（父母谋杀）子": "父母对子女的犯罪", "（嫡母、继母、慈母、养父母谋杀）子": "嫡母、继母、慈母、养父母对子女的犯罪"}),
 ])
 CFILES = OrderedDict((os.path.join(CTAB, k).replace(os.sep, "/"), v) for k, v in CFILES.items())
@@ -223,7 +224,17 @@ def baseline():
     det = [b for b in blks if cells(L[b[0] + 1]) == HDR]
     assert len(det) == 1, "明细表唯一: %d" % len(det)
     i0, j0 = det[0]
-    rows = [cells(l) for l in L[i0 + 2:j0]]
+    raw = [cells(l) for l in L[i0 + 2:j0]]
+    assert raw and all(len(r) == 6 for r in raw), "基准行列数异常（拆两列 6 格）"
+    rows = []
+    for r in raw:
+        if r[1] == "*":
+            k = r[0]
+        else:
+            tail = ZUI + r[0]
+            assert r[1].endswith(tail), "第二列词形异常（应为主体+%s+客体 或 *）: " % ZUI + "/".join(r[:2])
+            k = "（%s谋杀）%s" % (r[1][:-len(tail)], r[0])
+        rows.append([k] + r[2:])
     assert rows and all(len(r) == 5 for r in rows), "基准行列数异常"
     assert len(set((r[0], r[1]) for r in rows)) == len(rows), "基准 (客体,情节) 有重复"
     seen_k, cur = [], None
