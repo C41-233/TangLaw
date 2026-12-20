@@ -378,9 +378,8 @@ def derive_all(ke):
                 print("  %-18s %s" % (name, v))
     bad = [ch for ch in chains if ch["fw"] != ch["ry"]]
     if bad:
-        fail("刃差链表形未裁齐，暂不放行（已裁 ① 256-谋杀 上表＝不扩列、单格换行写（用刃），"
-             "格形 非刃裸值\\n刃值（用刃），2026-12-20）——仍待裁：\n"
-             "  ② 256-谋杀 下表明细行序（（用刃）情节行的排法）\n"
+        fail("刃差链表形未裁齐，暂不放行（已裁 ① 上表不扩列单格换行（用刃）、② 下表明细逐档交排 "
+             "预谋→（用刃）预谋→致伤→（用刃）致伤→致死→（用刃）致死，2026-12-20）——仍待裁：\n"
              "  ③ 谋杀量刑表刃差表形\n"
              "  ④ 4-量刑表 B 段（用刃）情节折形\n"
              "逐项裁定后逐项放行。受此闸：%s" % "、".join(ch["ke"] for ch in bad))
@@ -433,7 +432,14 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
     def ucell(v, vy):
         return v if v == vy else SEP.join([v, vy + "（用刃）"])
     up_vals = [ke, ucell(yu, yu_y), ucell(shang, shang_y), ucell(si, si_y)]
-    dn_vals = [[ke, q, v, "不睦", "253.1"] for q, v in zip(MOU_STAGES, [yu, shang, si])]
+    if ch["fw"] == ch["ry"]:
+        dn_vals = [[ke, q, v, "不睦", "253.1"] for q, v in zip(MOU_STAGES, [yu, shang, si])]
+    else:
+        # 下表明细（已裁 ②）：刃差链逐档交排 预谋→（用刃）预谋→致伤→（用刃）致伤→致死→（用刃）致死
+        dn_vals = []
+        for q, v, vy in (("预谋", yu, yu_y), ("致伤", shang, shang_y), ("致死", si, si_y)):
+            dn_vals.append([ke, q, v, "不睦", "253.1"])
+            dn_vals.append([ke, "（用刃）" + q, vy, "不睦", "253.1"])
     mx_vals_ym = [ke, k_sha, k_shang, si, kb_sha, kb_shang, si, "×"]
     mx_vals_zz = list(mx_vals_ym)
     dt_vals_ym = [[ke, "意图杀人", k_sha, "不道\\n不睦", "264"],
