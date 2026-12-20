@@ -379,8 +379,8 @@ def derive_all(ke):
     bad = [ch for ch in chains if ch["fw"] != ch["ry"]]
     if bad:
         fail("刃差链表形未裁齐，暂不放行（已裁 ① 上表不扩列单格换行（用刃）、② 下表明细逐档交排 "
-             "预谋→（用刃）预谋→致伤→（用刃）致伤→致死→（用刃）致死，2026-12-20）——仍待裁：\n"
-             "  ③ 谋杀量刑表刃差表形\n"
+             "预谋→（用刃）预谋→致伤→（用刃）致伤→致死→（用刃）致死、③ 谋杀量刑表单表 6 行逐档交排"
+             "（从犯规则按档类照旧），2026-12-20）——仍待裁：\n"
              "  ④ 4-量刑表 B 段（用刃）情节折形\n"
              "逐项裁定后逐项放行。受此闸：%s" % "、".join(ch["ke"] for ch in bad))
     return chains
@@ -405,15 +405,23 @@ def route_table(L, ch, c_full, c_path):
     return hit[0]
 
 
-def lx_file_lines(yu, shang, si):
-    return [
-        "<x-table>",
-        "-\t主犯\t从犯\\n（重要作用）\t从犯\\n（次要作用）\t从犯\\n（没有实施）",
-        "预谋\t%s\t%s\t%s\t%s" % (yu, step_down(yu, 1), step_down(yu, 1), step_down(yu, 2)),
-        "致伤\t%s\t%s\t%s\t%s" % (shang, step_down(shang, 1), step_down(shang, 1), step_down(shang, 2)),
-        "致死\t%s\t%s\t%s\t%s" % (si, step_down(si, 1), step_down(si, 2), step_down(si, 3)),
-        "</x-table>",
-    ]
+def lx_file_lines(ch):
+    """谋杀量刑表（X）行集：无刃差 3 行；刃差 6 行逐档交排（已裁 ③ 2026-12-20），
+    从犯规则按档类照旧（预谋/致伤 −1/−1同值/−2；致死 −1/−2/−3），逐行独立适用。"""
+    yu, shang, si = ch["yu_mou"], ch["zhi_shang"], ch["zhi_si"]
+    rows = [("预谋", yu, False), ("致伤", shang, False), ("致死", si, True)]
+    if ch["fw"] != ch["ry"]:
+        rows = [("预谋", yu, False), ("（用刃）预谋", ch["yu_mou_y"], False),
+                ("致伤", shang, False), ("（用刃）致伤", ch["zhi_shang_y"], False),
+                ("致死", si, True), ("（用刃）致死", ch["zhi_si_y"], True)]
+    out = ["<x-table>",
+           "-\t主犯\t从犯\\n（重要作用）\t从犯\\n（次要作用）\t从犯\\n（没有实施）"]
+    for q, v, deadly in rows:
+        tail = (step_down(v, 1), step_down(v, 2), step_down(v, 3)) if deadly \
+            else (step_down(v, 1), step_down(v, 1), step_down(v, 2))
+        out.append("%s\t%s\t%s\t%s\t%s" % ((q, v) + tail))
+    out.append("</x-table>")
+    return out
 
 
 def run_chain(ch, base, c_rel, c_full, cl, dry):
@@ -503,7 +511,7 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
                     print("   +", show(r))
         if new_mode and not lx_exists:
             print("[新建]", lx_path)
-            for l in lx_file_lines(yu, shang, si):
+            for l in lx_file_lines(ch):
                 print("   ", show(l))
         Lc = read(c_path)
         ra, rb = route_table(Lc, ch, c_full, c_path)
@@ -542,7 +550,7 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
             write(p, splice(read(p), ins))
             c1_paths.append(p)
     if not lx_exists:
-        write(lx_path, lx_file_lines(yu, shang, si))
+        write(lx_path, lx_file_lines(ch))
         c1_paths.append(lx_path)
         print("新建", lx_path)
     commit_if("谋杀/厌魅/诅咒 基准补充客体 %s%s：锚点 殴杀量刑表 故杀 %s（无刃差）；"
