@@ -585,13 +585,15 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
         write(lx_path, lx_file_lines(ch))
         c1_paths.append(lx_path)
         print("新建", lx_path)
-    commit_if("谋杀/厌魅/诅咒 基准补充客体 %s%s：锚点 殴杀量刑表 故杀 %s（无刃差）；"
+    commit_if("谋杀/厌魅/诅咒 基准补充客体 %s%s：锚点 殴杀量刑表 故杀 %s（用刃 %s，%s）；"
               "谋杀 预谋%s/致伤%s/致死%s（预谋−2/致伤−1/致死=故杀去皆，十恶均不睦，法条 253.1）；"
               "厌魅/诅咒 意图杀人%s/杀人致伤%s/杀人致死%s/疾苦%s/疾苦致伤%s/疾苦致死%s"
               "（意图杀人=谋杀−2、致伤=谋杀致伤−2、疾苦再−2、致死档不减等；为求爱媚 ×；"
               "意图杀人十恶 厌魅 不道\\n不睦/诅咒 不睦、疾苦 -）；插入位按 config/客体优先级；"
               "谋杀量刑表按模板新建（从犯 预谋致伤 −1/−2 次要同值、致死 −1/−2/−3）；docs/ 不代入"
-              % (ke, subj_tag, si, yu, shang, si,
+              % (ke, subj_tag, si, ch["ry"],
+                 "同值无刃差" if ch["fw"] == ch["ry"] else "刃差拆参照",
+                 yu, shang, si,
                  k_sha, k_shang, si, kb_sha, kb_shang, si),
               c1_paths)
 
