@@ -21,7 +21,12 @@
   带主体族命中同客体通配行（客体|*，多主体同值合并承载，如 子|*）视为已满足不插行
 - 仅动该客体行/段；既有行槽位替换保留 Tab 骨架（短于原格补空），行数变按同块模板行重建；
   其它内容零改动；不新建文件
-- apply 要求目标文件无未提交改动；verify 逐格复核；定位失败/不唯一 → FAIL
+- apply 要求目标文件无未提交改动（同一命令运行内已写文件豁免）；verify 逐格复核；
+  定位失败/不唯一 → FAIL
+- 多客体合并基准：基准文件名（X）内 X 命中 MULTI_OBJ 映射时，按映射客体列表展开，
+  逐客体顺序执行全量同步（每客体独立 plan/apply/verify，退出码取各客体最大值；
+  apply 按序写盘、后续客体基于已更新磁盘重算）。映射表 MULTI_OBJ 手工维护：
+  新增合并基准时在表内登记 文件名（X）原文 → 客体列表
 
 用法（仓库根执行）：
   python .claude/skills/sync-sentencing/scripts/sync_ouda.py plan   <基准.xml> [--cfile <C文件>]
@@ -70,6 +75,11 @@ E_COLS = {"殴打量刑表之一": [("未伤", 0), ("未伤", 1), ("致伤", 0),
           "殴打量刑表之五": [("堕胎", 0)],
           "殴打量刑表之六": [("折跌", 0), ("二件", 0)],
           "殴杀量刑表": [("致死", 0), ("致死", 3)]}
+
+# 单基准文件 → 多客体映射（合并基准；键=文件名（X）内原文，值=客体展开列表，按序逐客体全量同步）
+MULTI_OBJ = {
+    "弟妹、兄弟之子孙、外孙": ["弟妹", "兄弟之子", "兄弟之孙", "外孙"],
+}
 
 
 # ---------- 基础 ----------
@@ -151,15 +161,22 @@ def discover_bfiles():
 
 
 # ---------- 基准 ----------
+def inner_name(rel):
+    r = rel.replace("\\", "/")
+    if os.path.isabs(r):
+        r = os.path.relpath(r, ROOT).replace(os.sep, "/")
+    m = re.fullmatch(r"src/释义/量刑表/殴打/殴打量刑表（(.+)）\.xml", r)
+    assert m, "基准路径形应为 src/释义/量刑表/殴打/殴打量刑表（X）.xml: " + r
+    return r, m.group(1)
+
+
 class Baseline:
-    def __init__(self, rel):
-        rel = rel.replace("\\", "/")
-        if os.path.isabs(rel):
-            rel = os.path.relpath(rel, ROOT).replace(os.sep, "/")
-        m = re.fullmatch(r"src/释义/量刑表/殴打/殴打量刑表（(.+)）\.xml", rel)
-        assert m, "基准路径形应为 src/释义/量刑表/殴打/殴打量刑表（X）.xml: " + rel
-        self.rel = rel
-        inner = m.group(1)
+    def __init__(self, rel, obj=None):
+        self.rel, inner = inner_name(rel)
+        if obj is not None:
+            # 多客体映射展开：按映射客体重建词形（合并基准皆无主体侧，客体不应含「殴」）
+            assert "殴" not in obj, "多客体映射客体不应含主体侧: " + obj
+            inner = obj
         if "殴" in inner:
             k = inner.index("殴")
             self.subject, self.object = inner[:k], inner[k + 1:]
@@ -786,6 +803,9 @@ def plan_cmd(b, override=None):
     return 1 if fails else 0
 
 
+_WRITTEN = set()  # 本次命令运行内已写路径（多客体顺序 apply 时，对本运行自身写入豁免 clean 断言）
+
+
 def apply_cmd(b, override=None):
     changes, notes = load_all(b, override)
     for n in notes:
@@ -795,10 +815,12 @@ def apply_cmd(b, override=None):
         print("FAIL：存在无法定位/不唯一的层，未写入任何文件")
         return 1
     for p in changes:
-        st = git_status(p)
-        assert st == b"", "目标文件有未提交改动，先提交或还原: " + p
+        if p not in _WRITTEN:
+            st = git_status(p)
+            assert st == b"", "目标文件有未提交改动，先提交或还原: " + p
     for p, (bom, newL, ch) in changes.items():
         write(p, bom, newL)
+        _WRITTEN.add(p)
         print("WROTE", p)
     if not changes:
         print("APPLY：无改动")
@@ -841,14 +863,19 @@ def main():
     if cmd not in ("plan", "apply", "verify") or rel is None:
         print(__doc__)
         raise SystemExit(2)
-    b = Baseline(rel)
-    if cmd == "plan":
-        rc = plan_cmd(b, override)
-    elif cmd == "apply":
-        rc = apply_cmd(b, override)
-    else:
-        rc = verify_cmd(b, override)
-    raise SystemExit(rc)
+    objs = MULTI_OBJ.get(inner_name(rel)[1], [None])
+    rcs = []
+    for o in objs:
+        b = Baseline(rel, obj=o)
+        if len(objs) > 1:
+            print("── 多客体合并基准 · 客体=%s ──" % b.object)
+        if cmd == "plan":
+            rcs.append(plan_cmd(b, override))
+        elif cmd == "apply":
+            rcs.append(apply_cmd(b, override))
+        else:
+            rcs.append(verify_cmd(b, override))
+    raise SystemExit(max(rcs))
 
 
 if __name__ == "__main__":
