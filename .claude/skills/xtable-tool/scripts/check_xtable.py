@@ -48,14 +48,16 @@ def row_line_width(cells, colw):
 
 
 def expected_aligned_lines(header, rows_seq):
-    """按统一对齐算法 v3（2026-12-20 用户定稿，与 align_xtable_full.py 一致）生成期望行：
+    """按统一对齐算法 v4（2026-12-20 用户定稿，与 align_xtable_full.py 一致）生成期望行：
     第一步全体数据行取列宽模拟渲染，模拟行显示宽度>100（Tab 计 4）的行=超宽行退出；
-    超宽行仅以单 Tab 自行对齐；其余行重新取列宽空格补齐对齐；
-    表头对齐最终几何列起点（超宽按自身宽防粘连）、不参与超宽判定。"""
+    未超宽行剔除后重取列宽整体对齐，全部超宽行作为一组整体对齐（列宽仅由超宽行集决定）；
+    表头对齐未超宽行几何列起点（超宽按自身宽防粘连）、不参与超宽判定。"""
     ncol = len(header)
     colw_all = [max(disp_width(r[c]) for r in rows_seq) for c in range(ncol)]
     overs = [row_line_width(r, colw_all) > THRESHOLD for r in rows_seq]
     keep = [r for r, o in zip(rows_seq, overs) if not o]
+    exit_rows = [r for r, o in zip(rows_seq, overs) if o]
+    colw_x = ([max(disp_width(r[c]) for r in exit_rows) for c in range(ncol)] if exit_rows else None)
     if keep:
         colw = [max(disp_width(r[c]) for r in keep) for c in range(ncol)]
         hw = [max(colw[c], disp_width(header[c])) for c in range(ncol)]
@@ -66,12 +68,10 @@ def expected_aligned_lines(header, rows_seq):
         (header[c] + " " * (hw[c] - disp_width(header[c]))) if c < ncol - 1 else header[-1]
         for c in range(ncol))]
     for r, o in zip(rows_seq, overs):
-        if o:
-            lines.append("\t".join(r))
-        else:
-            lines.append("\t".join(
-                (r[c] + " " * (colw[c] - disp_width(r[c]))) if c < ncol - 1 else r[-1]
-                for c in range(ncol)))
+        use = colw_x if o else colw
+        lines.append("\t".join(
+            (r[c] + " " * (use[c] - disp_width(r[c]))) if c < ncol - 1 else r[-1]
+            for c in range(ncol)))
     return lines
 
 

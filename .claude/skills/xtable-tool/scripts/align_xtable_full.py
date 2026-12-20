@@ -1,23 +1,25 @@
 ﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""align_xtable_full.py — x-table 表格对齐（统一算法 v3，2026-12-20 用户定稿：行级超宽退出制）。
+"""align_xtable_full.py — x-table 表格对齐（统一算法 v4，2026-12-20 用户定稿：行级超宽退出＋两路整体对齐）。
 
 宽度口径：显示宽度——中文/全角（codepoint>0x7F）2 格、×（U+00D7）1 格、ASCII 1 格、
 Tab 计 4 格。
 
-算法（v3）：
+算法（v4）：
 - 第一步 整体模拟对齐：全部数据行一起取列宽（每列=该列最大显示宽），空格补齐、
   列间单 Tab、末列不补尾，逐行模拟渲染；逐行计算模拟行整行显示宽度（补入空格
   每格计 1、每个分隔 Tab 计 4）。
 - 判定：模拟行显示宽度 >100（严格大于，恰 100 不触发）的数据行=超宽行。若无
   超宽行，第一步结果即最终对齐。
-- 超宽行退出对齐：仅以单个 Tab 自行对齐（格间单 Tab、无空格补齐）。
-- 剩余行重对齐：剔除全部超宽行后，剩余行重新取列宽（仅由剩余行决定）对齐；
-  表头对齐最终几何列起点（表头超宽按自身宽补齐防粘连；剩余行为空时表头按自
-  身宽）；表头不参与超宽判定。
+- 两路整体对齐：未超宽行剔除后重新取列宽（仅由未超宽行决定）整体对齐；全部
+  超宽行作为一组整体对齐（列宽仅由超宽行集决定，同样空格补齐、列间单 Tab、
+  末列不补尾）。
+- 表头对齐未超宽行几何列起点（表头超宽按自身宽补齐防粘连；未超宽行为空时表
+  头按自身宽）；表头不参与超宽判定。
 - 空行原样保留（用户主动分行）；同文件多张 <x-table> 逐块独立。
 - 补齐用空格（勿靠补 Tab，空 token 跳制表位会错位）；列间一个 Tab；末列不补尾。
-- 写回前断言：单元格 token 前后完全一致；未超宽各行（最终几何内）列起点一致。
+- 写回前断言：单元格 token 前后完全一致；未超宽各行与超宽各行（两路各自几何
+  内）列起点分别一致。
 
 用法：python align_xtable_full.py [--write] [--only <子串>] <路径 ...>
 默认 dry-run（只打印差异）；--write 才写回。
@@ -66,11 +68,13 @@ def col_starts(line):
 
 
 def expected_lines(header, rows_seq):
-    """统一算法 v3 期望行：[表头行] + 按文件序的各数据行。返回 (lines, overs)。"""
+    """统一算法 v4 期望行：[表头行] + 按文件序的各数据行。返回 (lines, overs)。"""
     ncol = len(header)
     colw_all = col_widths(rows_seq, ncol)
     overs = [row_line_width(r, colw_all) > THRESHOLD for r in rows_seq]
     keep = [r for r, o in zip(rows_seq, overs) if not o]
+    exit_rows = [r for r, o in zip(rows_seq, overs) if o]
+    colw_x = col_widths(exit_rows, ncol) if exit_rows else None  # 超宽行整体几何
     if keep:
         colw = col_widths(keep, ncol)
         hw = [max(colw[c], disp_width(header[c])) for c in range(ncol)]
@@ -79,7 +83,7 @@ def expected_lines(header, rows_seq):
         hw = [disp_width(header[c]) for c in range(ncol)]
     lines = [render_row(header, hw)]
     for r, o in zip(rows_seq, overs):
-        lines.append("\t".join(r) if o else render_row(r, colw))
+        lines.append(render_row(r, colw_x if o else colw))
     return lines, overs
 
 
@@ -119,16 +123,16 @@ def process_block(block, path):
         return [split_cells(l) for l in lines if split_cells(l)]
     if toks(body) != toks(out):
         raise SystemExit(f"{path}: 对齐后单元格内容发生变化，中止")
-    # 校验：未超宽各行（最终几何内）列起点一致
+    # 校验：未超宽各行与超宽各行（两路各自几何内）列起点分别一致
     li = 1  # expected[0] 为表头
-    keep_starts = None
+    ref_starts = {False: None, True: None}  # o -> 该路首见列起点
     for o in overs:
-        if not o:
-            st = tuple(col_starts(expected[li]))
-            if keep_starts is None:
-                keep_starts = st
-            elif st != keep_starts:
-                raise SystemExit(f"{path}: 未超宽行列起点不一致")
+        st = tuple(col_starts(expected[li]))
+        ref = ref_starts[o]
+        if ref is None:
+            ref_starts[o] = st
+        elif st != ref:
+            raise SystemExit(f"{path}: {'超宽' if o else '未超宽'}行列起点不一致")
         li += 1
     if out == body:
         return None
