@@ -2,7 +2,9 @@
 """sync_mousha.py —— 谋杀 全链路同步（sync-sentencing 可复用脚本）
 
 以罪刑表 `src/附录/3-罪刑表/7-贼盗律/256-谋杀.xml` 的**下表**（明细表，表头
-客体|情节|法定刑|十恶|法条；2026-12-18 用户定为谋杀基准）为基准，重写两处投影的
+客体|情节|法定刑|十恶|法条；2026-12-18 用户定为谋杀基准；2026-12-20 用户裁拆两列
+客体|*|情节|法定刑|十恶|法条＝第一列裸客体、第二列 主体谋杀子（单主体 *），脚本还原链名
+（X谋杀Y →（X谋杀）Y，与 B/C 词形一致））为基准，重写两处投影的
 谋杀块（其余行零改动）：
 
 - B `src/附录/4-量刑表`：段形 `客体（情节）`（情节 一律显式——2026-12-18 用户定不裸写；
@@ -51,7 +53,8 @@ BASE = "src/附录/3-罪刑表/7-贼盗律/256-谋杀.xml"
 BTAB = "src/附录/4-量刑表"
 CTAB = "src/附录/5-尊卑相犯"
 ZUI = "谋杀"
-HDR = ["客体", "情节", "法定刑", "十恶", "法条"]
+HDR = ["客体", "*", "情节", "法定刑", "十恶", "法条"]
+# 2026-12-20 用户裁罪刑表拆两列：第一列裸客体、第二列 主体谋杀子（单主体 *）——循 殴杀量刑表 客体|* 先例
 STAGES = ["预谋", "（用刃）预谋", "致伤", "（用刃）致伤", "致死", "（用刃）致死"]
 # 组内固定情节序（2026-12-20 用户裁刃差客体逐档交排；无刃差客体用前三，序检查递增即可）
 SHIE_OK = ["-", "恶逆", "不睦"]                       # 基准出现过的十恶值；新增须人工确认后登记
@@ -80,7 +83,8 @@ CFILES = OrderedDict([
     ("3-良贱/2-主人/2-主人之期亲.xml", ["主人之期亲"]),
     ("3-良贱/2-主人/4-主人之小功亲/1-主人之外祖父母.xml", ["主人之外祖父母"]),
     ("3-良贱/5-旧主.xml", ["旧主"]),
-    ("4-故夫/1-故夫之祖父母、父母.xml", ["故夫之祖父母、父母"]),
+    ("4-故夫/1-故夫之祖父母、父母.xml", ["故夫之祖父母、父母"]),
+
     ("2-亲属/1-父母子女/2-子女/-.xml", {"（父母谋杀）子": "父母对子女的犯罪", "（嫡母、继母、慈母、养父母谋杀）子": "嫡母、继母、慈母、养父母对子女的犯罪"}),
 ])
 CFILES = OrderedDict((os.path.join(CTAB, k).replace(os.sep, "/"), v) for k, v in CFILES.items())
@@ -192,18 +196,28 @@ def show(line):
     return line.replace(TAB, "<T>").replace(SEP, "⏎")
 
 
-# ---------- 基准（双表文件取下表明细表） ----------
+# ---------- 基准（双表文件取下表明细表；2026-12-20 拆两列新形还原链名） ----------
 def baseline():
     L = read(BASE)
     a0 = [i for i, l in enumerate(L) if l.startswith("<x-table")]
     b0 = [i for i, l in enumerate(L) if l.startswith("</x-table")]
     assert len(a0) == len(b0) == 2, "基准应为双表（上表转置＋下表明细），现 %d 表" % len(a0)
-    rows = None
+    raw = None
     for a, b in zip(a0, b0):
         if cells(L[a + 1]) == HDR:
-            assert rows is None, "明细表不唯一"
-            rows = [cells(l) for l in L[a + 2:b]]
-    assert rows, "未找到下表明细表（表头 客体|情节|法定刑|十恶|法条）"
+            assert raw is None, "明细表不唯一"
+            raw = [cells(l) for l in L[a + 2:b]]
+    assert raw, "未找到下表明细表（表头 客体|*|情节|法定刑|十恶|法条）"
+    assert raw and all(len(r) == 6 for r in raw), "基准行列数异常（拆两列 6 格）"
+    rows = []
+    for r in raw:
+        if r[1] == "*":
+            k = r[0]
+        else:
+            tail = "谋杀" + r[0]
+            assert r[1].endswith(tail), "第二列词形异常（应为主体+谋杀+客体 或 *）: " + "/".join(r[:2])
+            k = "（%s谋杀）%s" % (r[1][:-len(tail)], r[0])
+        rows.append([k] + r[2:])
     assert rows and all(len(r) == 5 for r in rows), "基准行列数异常"
     assert len(set((r[0], r[1]) for r in rows)) == len(rows), "基准 (客体,情节) 有重复"
     seen_k, cur = [], None

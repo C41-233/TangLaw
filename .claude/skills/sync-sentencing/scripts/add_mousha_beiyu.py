@@ -75,6 +75,8 @@ LADDER = ["笞一十", "笞二十", "笞三十", "笞四十", "笞五十",
 IDX = {v: i for i, v in enumerate(LADDER)}
 
 HDR5 = ["客体", "情节", "法定刑", "十恶", "法条"]
+HDR6 = ["客体", "*", "情节", "法定刑", "十恶", "法条"]
+# 256-谋杀 拆两列新形（2026-12-20 用户裁）：第一列裸客体、第二列 主体谋杀子（单主体 *）
 MOU_STAGES = ["预谋", "致伤", "致死"]
 LATER_BLOCKS = {"殴打", "过失杀伤", "詈骂", "告言", "诬告", "诈称",
                 "闻丧", "居丧", "供养有缺", "违犯教令"}
@@ -217,6 +219,15 @@ def mou_stages_full(ch):
             ("致死", ch["zhi_si"]), ("（用刃）致死", ch["zhi_si_y"])]
 
 
+def lead_pair(ke):
+    """罪刑表拆两列两前列（2026-12-20 用户裁）：拆分链 → (子, 父母谋杀子)；
+    单主体 → (X, *)。"""
+    m = split_of(ke)
+    if m:
+        return m[1], m[0] + "谋杀" + m[1]
+    return ke, "*"
+
+
 def step_down(v, n):
     assert v in IDX, "刑罚词不在二十等阶梯: " + v
     i = IDX[v] - n
@@ -265,23 +276,31 @@ def cindex(cl, k):
     return best
 
 
-def insert_rel(rows, ke, cl):
+def insert_rel(rows, ke, cl, two_lead=False):
     """rows=某表数据行；返回新客体行应插入的相对行号（0=紧随表头）。
-    锚=config 序位在新客体之前、且序位最大的既有客体；拆分链同位（同基名）的
-    兄弟链行视为前驱接排其后（父母谋杀子 → 嫡母谋杀子…）。无锚置顶。"""
+    one_lead（264 等旧形，组键=col0）：锚=config 序位在新客体之前、且序位最大；
+    拆分链同位兄弟链（（主体谋杀）客体 词形）接排其后。无锚置顶。
+    two_lead（256 拆两列新形，组键=(col0,col1)）：col0=裸客体取序；同基名的
+    兄弟链组（col1≠*）视为前驱接排其后（父母谋杀子 → 嫡母谋杀子…）。"""
     groups = OrderedDict()
     for i, l in enumerate(rows):
         cs = cells(l)
         if not cs:
             continue
-        g = groups.setdefault(cs[0], [i, i])
+        key = (cs[0], cs[1] if len(cs) > 1 else "*") if two_lead else cs[0]
+        g = groups.setdefault(key, [i, i])
         g[1] = i
     ki = cindex(cl, ke)
     best = None
     for k, (a, b) in groups.items():
-        ik = cindex(cl, k)
-        if ik > ki or (ik == ki and split_of(k) is None):
-            continue
+        c0 = k[0] if two_lead else k
+        ik = cindex(cl, c0)
+        if two_lead:
+            if ik > ki or (ik == ki and k[1] == "*"):
+                continue
+        else:
+            if ik > ki or (ik == ki and split_of(k) is None):
+                continue
         if best is None or ik > best[0]:
             best = (ik, b)
     return (best[1] + 1) if best else 0
@@ -481,18 +500,20 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
     subj_tag = "（拆分链，主体 %s）" % ch["subj"] if ch["subj"] else ""
 
     # ---- 值行（无条件构造；new 用于写基准，播种复用） ----
+    # 罪刑表拆两列两前列（2026-12-20 用户裁）：拆分链 (子, 父母谋杀子)；单主体 (X, *)
+    lead = list(lead_pair(ke))
     # 上表格（已裁 ①）：无刃差单值；刃差 单格换行 非刃裸值\n刃值（用刃）
     def ucell(v, vy):
         return v if v == vy else SEP.join([v, vy + "（用刃）"])
-    up_vals = [ke, ucell(yu, yu_y), ucell(shang, shang_y), ucell(si, si_y)]
+    up_vals = lead + [ucell(yu, yu_y), ucell(shang, shang_y), ucell(si, si_y)]
     if ch["fw"] == ch["ry"]:
-        dn_vals = [[ke, q, v, "不睦", "253.1"] for q, v in zip(MOU_STAGES, [yu, shang, si])]
+        dn_vals = [lead + [q, v, "不睦", "253.1"] for q, v in zip(MOU_STAGES, [yu, shang, si])]
     else:
         # 下表明细（已裁 ②）：刃差链逐档交排 预谋→（用刃）预谋→致伤→（用刃）致伤→致死→（用刃）致死
         dn_vals = []
         for q, v, vy in (("预谋", yu, yu_y), ("致伤", shang, shang_y), ("致死", si, si_y)):
-            dn_vals.append([ke, q, v, "不睦", "253.1"])
-            dn_vals.append([ke, "（用刃）" + q, vy, "不睦", "253.1"])
+            dn_vals.append(lead + [q, v, "不睦", "253.1"])
+            dn_vals.append(lead + ["（用刃）" + q, vy, "不睦", "253.1"])
     mx_vals_ym = [ke, k_sha, k_shang, si, kb_sha, kb_shang, si, "×"]
     mx_vals_zz = list(mx_vals_ym)
     dt_vals_ym = [[ke, "意图杀人", k_sha, "不道\\n不睦", "264"],
@@ -514,18 +535,18 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
     bl = blocks(L)
     assert len(bl) == 2, "256-谋杀 应双表"
     (ua, ub), (da, db) = bl
-    assert cells(L[ua + 1]) == ["客体", "预谋", "致伤", "致死"], "谋杀上表表头异形"
-    assert cells(L[da + 1]) == HDR5, "谋杀下表表头异形"
+    assert cells(L[ua + 1]) == ["客体", "*", "预谋", "致伤", "致死"], "谋杀上表表头异形（拆两列）"
+    assert cells(L[da + 1]) == HDR6, "谋杀下表表头异形（拆两列）"
     up_rows = [l for l in L[ua + 2:ub] if cells(l)]
     dn_rows = [l for l in L[da + 2:db] if cells(l)]
     new_mode = all(cells(l)[0] != ke for l in dn_rows)
     if not new_mode:
         print("已落地（256-谋杀 下表已有 %s），进入收敛模式：仅补种子与同步" % ke)
     if new_mode:
-        at_u = ua + 2 + insert_rel(up_rows, ke, cl)
-        at_d = da + 2 + insert_rel(dn_rows, ke, cl)
-        tg_u = col_targets(up_rows, 4)
-        tg_d = col_targets(dn_rows, 5)
+        at_u = ua + 2 + insert_rel(up_rows, ke, cl, two_lead=True)
+        at_d = da + 2 + insert_rel(dn_rows, ke, cl, two_lead=True)
+        tg_u = col_targets(up_rows, 5)
+        tg_d = col_targets(dn_rows, 6)
         edits.append((MOUSHA, [(at_u, [flow_mkline(up_vals, tg_u)]),
                                (at_d, [flow_mkline(v, tg_d) for v in dn_vals])]))
     for p in (YANMEI, ZUZHOU):
