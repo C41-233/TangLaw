@@ -26,7 +26,9 @@ def is_liangxing(path: Path) -> bool:
 
 
 def effective_tokens(line: str):
-    return [t for t in line.rstrip("\r\n").split("\t") if t.strip()]
+    """有效格：Tab 切分、剔除空格并剥离格内空白——与 align_xtable_full.py 的
+    split_cells 同口径（保留补垫空格会让「单 Tab 裸排」期望行夹带旧补垫、漏检未对齐）。"""
+    return [t.strip() for t in line.rstrip("\r\n").split("\t") if t.strip()]
 
 
 def disp_width(s: str) -> int:
@@ -35,51 +37,40 @@ def disp_width(s: str) -> int:
     return sum(1 if ch == "×" else (2 if ord(ch) > 0x7F else 1) for ch in s)
 
 
-def cell_chars(s):
-    """字符数（超长判定用）：含字面 \\n 的格取最长单行；每字符计 1。
-    与同 skill 的 align_xtable_full.py 保持一致。"""
-    return max(len(part) for part in s.split("\\n"))
+THRESHOLD = 100  # 超宽行阈值（模拟行显示宽度，严格大于）
+TAB_WIDTH = 4    # 分隔 Tab 的显示格数
 
 
-def is_oversized(rows):
-    return any(cell_chars(c) > 10 for r in rows for c in r)
+def row_line_width(cells, colw):
+    """按 colw 几何模拟渲染后的整行显示宽度：前 n-1 列恰补到列宽、末列不补尾、
+    列间单 Tab（每 Tab 计 4）。与同 skill 的 align_xtable_full.py 保持一致。"""
+    return sum(colw[:-1]) + disp_width(cells[-1]) + TAB_WIDTH * (len(cells) - 1)
 
 
-def build_groups(rows_seq, blank_before):
-    """相邻（中间无空行）且第一列相等 → 同组。"""
-    groups = []
-    for i, r in enumerate(rows_seq):
-        if i > 0 and not blank_before[i] and rows_seq[i - 1][0] == r[0]:
-            groups[-1].append(i)
-        else:
-            groups.append([i])
-    return groups
-
-
-def expected_aligned_lines(header, rows_seq, blank_before):
-    """按统一对齐算法（2026-12-20 用户定稿，与 align_xtable_full.py 一致）生成期望行：
-    分组（相邻连续同首列）→ 组内任一数据格字符数>10 的组为超长组、退出整表对齐；
-    每个超长组各自按组内行集取列宽，所有非超长组按整体行集取列宽；
-    空格补齐、列间单 Tab、末列不补尾；表头对齐整体列起点（超宽按自身宽防粘连）。"""
+def expected_aligned_lines(header, rows_seq):
+    """按统一对齐算法 v3（2026-12-20 用户定稿，与 align_xtable_full.py 一致）生成期望行：
+    第一步全体数据行取列宽模拟渲染，模拟行显示宽度>100（Tab 计 4）的行=超宽行退出；
+    超宽行仅以单 Tab 自行对齐；其余行重新取列宽空格补齐对齐；
+    表头对齐最终几何列起点（超宽按自身宽防粘连）、不参与超宽判定。"""
     ncol = len(header)
-    groups = build_groups(rows_seq, blank_before)
-    overs = [is_oversized([rows_seq[i] for i in g]) for g in groups]
-    whole_idx = [i for g, o in zip(groups, overs) if not o for i in g]
-    if whole_idx:
-        colw = [max(disp_width(rows_seq[i][c]) for i in whole_idx) for c in range(ncol)]
+    colw_all = [max(disp_width(r[c]) for r in rows_seq) for c in range(ncol)]
+    overs = [row_line_width(r, colw_all) > THRESHOLD for r in rows_seq]
+    keep = [r for r, o in zip(rows_seq, overs) if not o]
+    if keep:
+        colw = [max(disp_width(r[c]) for r in keep) for c in range(ncol)]
         hw = [max(colw[c], disp_width(header[c])) for c in range(ncol)]
-    else:  # 整体路为空：表头按自身宽
+    else:  # 全部超宽：表头按自身宽
         colw = None
         hw = [disp_width(header[c]) for c in range(ncol)]
     lines = ["\t".join(
         (header[c] + " " * (hw[c] - disp_width(header[c]))) if c < ncol - 1 else header[-1]
         for c in range(ncol))]
-    for g, o in zip(groups, overs):
-        use = colw if not o else [max(disp_width(rows_seq[i][c]) for i in g) for c in range(ncol)]
-        for i in g:
-            r = rows_seq[i]
+    for r, o in zip(rows_seq, overs):
+        if o:
+            lines.append("\t".join(r))
+        else:
             lines.append("\t".join(
-                (r[c] + " " * (use[c] - disp_width(r[c]))) if c < ncol - 1 else r[-1]
+                (r[c] + " " * (colw[c] - disp_width(r[c]))) if c < ncol - 1 else r[-1]
                 for c in range(ncol)))
     return lines
 
@@ -95,7 +86,7 @@ def check_file(path: Path):
     header_tokens = None
     header_line = None
     block_count = 0
-    block_items = []  # ("row",(行号,strip后行)) / ("blank",None)；空行作分组边界参与对齐校验
+    block_items = []  # ("row",(行号,strip后行))；v3 对齐算法无分组，空行不参与校验
     block_uniform = True  # 列数是否一致（不一致时跳过对齐校验）
     lx = is_liangxing(path)
 
@@ -124,16 +115,8 @@ def check_file(path: Path):
             row_items_all = [v for k, v in block_items if k == "row"]
             if block_uniform and header_tokens and len(row_items_all) >= 2:
                 rows_seq = [effective_tokens(bl) for _, bl in row_items_all[1:]]
-                blank_flags, seen_blank = [], True
-                for k, _v in block_items:
-                    if k == "blank":
-                        seen_blank = True
-                    else:
-                        blank_flags.append(seen_blank)
-                        seen_blank = False
-                blank_before = blank_flags[1:]  # 去掉表头位
                 if all(len(r) == len(header_tokens) for r in rows_seq):
-                    expected = expected_aligned_lines(header_tokens, rows_seq, blank_before)
+                    expected = expected_aligned_lines(header_tokens, rows_seq)
                     actual = [bl for _, bl in row_items_all]
                     bad = [n for n, (ex, ac) in enumerate(zip(expected, actual), 1) if ex != ac]
                     if bad:
@@ -146,8 +129,6 @@ def check_file(path: Path):
             continue
 
         if not stripped:
-            if in_block:
-                block_items.append(("blank", None))
             continue
 
         if in_block:

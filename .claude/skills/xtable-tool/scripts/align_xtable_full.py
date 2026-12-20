@@ -1,21 +1,23 @@
 ﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""align_xtable_full.py — x-table 表格对齐（统一算法，2026-12-20 用户定稿）。
+"""align_xtable_full.py — x-table 表格对齐（统一算法 v3，2026-12-20 用户定稿：行级超宽退出制）。
 
-规则：
-- 分组：数据行按第一列值分组，仅相邻连续行成组（首列相同但被其他首列或
-  空行隔开的不算同组）；同一组必须完全对齐。
-- 超长组：组内任一数据格字符数 >10（每字符计 1，不分全角半角；含字面 \n
-  的格取最长单行的字符数）→ 该组退出整表对齐。表头不参与判定。
-- 对齐分两路：每个超长组各自按组内行集取列宽、独立成套；所有非超长组合
-  为一个整体，按整体行集取列宽、整表一致对齐；表头起点对齐整体列起点
-  （表头超宽按自身宽补齐防粘连）；整体路为空时表头按自身宽。
+宽度口径：显示宽度——中文/全角（codepoint>0x7F）2 格、×（U+00D7）1 格、ASCII 1 格、
+Tab 计 4 格。
+
+算法（v3）：
+- 第一步 整体模拟对齐：全部数据行一起取列宽（每列=该列最大显示宽），空格补齐、
+  列间单 Tab、末列不补尾，逐行模拟渲染；逐行计算模拟行整行显示宽度（补入空格
+  每格计 1、每个分隔 Tab 计 4）。
+- 判定：模拟行显示宽度 >100（严格大于，恰 100 不触发）的数据行=超宽行。若无
+  超宽行，第一步结果即最终对齐。
+- 超宽行退出对齐：仅以单个 Tab 自行对齐（格间单 Tab、无空格补齐）。
+- 剩余行重对齐：剔除全部超宽行后，剩余行重新取列宽（仅由剩余行决定）对齐；
+  表头对齐最终几何列起点（表头超宽按自身宽补齐防粘连；剩余行为空时表头按自
+  身宽）；表头不参与超宽判定。
 - 空行原样保留（用户主动分行）；同文件多张 <x-table> 逐块独立。
-- 补齐用空格（勿靠补 Tab，空 token 跳制表位会错位）；列间一个 Tab；末列
-  不补尾。
-- 计宽两套勿混：空格补齐用显示格数（中文/全角 2、× U+00D7 1、ASCII 1）；
-  超长判定用字符数（每字符 1）。
-- 写回前断言：单元格 token 前后完全一致；各对齐单元内各行列起点一致。
+- 补齐用空格（勿靠补 Tab，空 token 跳制表位会错位）；列间一个 Tab；末列不补尾。
+- 写回前断言：单元格 token 前后完全一致；未超宽各行（最终几何内）列起点一致。
 
 用法：python align_xtable_full.py [--write] [--only <子串>] <路径 ...>
 默认 dry-run（只打印差异）；--write 才写回。
@@ -25,21 +27,13 @@ import argparse
 import difflib
 import os
 
-THRESHOLD = 10  # 超长组阈值（字符数，严格大于）
+THRESHOLD = 100  # 超宽行阈值（模拟行显示宽度，严格大于）
+TAB_WIDTH = 4    # 分隔 Tab 的显示格数
 
 
 def disp_width(s):
     """显示格数：×按1格、中文/全角（codepoint>0x7F）按2格、其余ASCII按1格。"""
     return sum(1 if ch == "×" else (2 if ord(ch) > 0x7F else 1) for ch in s)
-
-
-def cell_chars(s):
-    """字符数（超长判定用）：含字面 \\n 的格取最长单行；每字符计 1。"""
-    return max(len(part) for part in s.split("\\n"))
-
-
-def is_oversized(rows):
-    return any(cell_chars(c) > THRESHOLD for r in rows for c in r)
 
 
 def split_cells(line):
@@ -56,72 +50,62 @@ def render_row(cells, colw):
     return "\t".join(out)
 
 
+def row_line_width(cells, colw):
+    """按 colw 几何模拟渲染后的整行显示宽度：前 n-1 列恰补到列宽、末列不补尾、
+    列间单 Tab（每 Tab 计 4）。"""
+    return sum(colw[:-1]) + disp_width(cells[-1]) + TAB_WIDTH * (len(cells) - 1)
+
+
 def col_starts(line):
-    """按宽度规则计算行内各列（含末列）起点格数，用于对齐校验。"""
+    """按宽度规则计算行内各列（含末列）起点格数（Tab 计 4），用于对齐校验。"""
     offs, pos = [], 0
     for cell in line.split("\t"):
         offs.append(pos)
-        pos += disp_width(cell) + 1  # +1 = 一个 Tab
+        pos += disp_width(cell) + TAB_WIDTH
     return offs
 
 
-def build_groups(rows_seq, blank_before):
-    """相邻（中间无空行）且第一列相等 → 同组。返回 list[list[行下标]]。"""
-    groups = []
-    for i, r in enumerate(rows_seq):
-        if i > 0 and not blank_before[i] and rows_seq[i - 1][0] == r[0]:
-            groups[-1].append(i)
-        else:
-            groups.append([i])
-    return groups
-
-
-def expected_lines(header, rows_seq, blank_before):
-    """统一算法期望行：[表头行] + 按文件序的各数据行。"""
+def expected_lines(header, rows_seq):
+    """统一算法 v3 期望行：[表头行] + 按文件序的各数据行。返回 (lines, overs)。"""
     ncol = len(header)
-    groups = build_groups(rows_seq, blank_before)
-    overs = [is_oversized([rows_seq[i] for i in g]) for g in groups]
-    whole_idx = [i for g, o in zip(groups, overs) if not o for i in g]
-    if whole_idx:
-        colw = col_widths([rows_seq[i] for i in whole_idx], ncol)
+    colw_all = col_widths(rows_seq, ncol)
+    overs = [row_line_width(r, colw_all) > THRESHOLD for r in rows_seq]
+    keep = [r for r, o in zip(rows_seq, overs) if not o]
+    if keep:
+        colw = col_widths(keep, ncol)
         hw = [max(colw[c], disp_width(header[c])) for c in range(ncol)]
-    else:  # 整体路为空：表头按自身宽
+    else:  # 全部超宽：表头按自身宽
         colw = None
         hw = [disp_width(header[c]) for c in range(ncol)]
     lines = [render_row(header, hw)]
-    for g, o in zip(groups, overs):
-        use = colw if not o else col_widths([rows_seq[i] for i in g], ncol)
-        lines.extend(render_row(rows_seq[i], use) for i in g)
-    return lines, groups, overs
+    for r, o in zip(rows_seq, overs):
+        lines.append("\t".join(r) if o else render_row(r, colw))
+    return lines, overs
 
 
 def process_block(block, path):
     """block: <x-table> 到 </x-table> 的行（含两端）。返回对齐后的块；无变化返回 None。"""
     body = block[1:-1]
     header = None
-    rows_seq, blank_before = [], []
+    rows_seq = []
     slot = []  # 与 body 等长：None=表头/数据行位，str=空行原文
-    prev_blank = True
     for l in body:
         cells = split_cells(l)
         if not cells:
             slot.append(l)
-            prev_blank = True
             continue
         slot.append(None)
         if header is None:
             header = cells
         else:
-            blank_before.append(prev_blank)
             rows_seq.append(cells)
-        prev_blank = False
     if header is None or not rows_seq:
         return None
     ncol = len(header)
     for r in rows_seq:
         if len(r) != ncol:
             raise SystemExit(f"{path}: 列数不一致（应为 {ncol}）：{r}")
-    expected, groups, overs = expected_lines(header, rows_seq, blank_before)
+    expected, overs = expected_lines(header, rows_seq)
     # 重组块：空行原样保留在原位置，表头/数据行按期望顺序填入
     out, k = [], 0
     for s in slot:
@@ -135,13 +119,17 @@ def process_block(block, path):
         return [split_cells(l) for l in lines if split_cells(l)]
     if toks(body) != toks(out):
         raise SystemExit(f"{path}: 对齐后单元格内容发生变化，中止")
-    # 校验：各对齐单元内各行列起点一致
+    # 校验：未超宽各行（最终几何内）列起点一致
     li = 1  # expected[0] 为表头
-    for g, o in zip(groups, overs):
-        starts = {tuple(col_starts(expected[li + j])) for j in range(len(g))}
-        if len(starts) != 1:
-            raise SystemExit(f"{path}: 对齐单元内列起点不一致（{'超长组' if o else '整体'}）")
-        li += len(g)
+    keep_starts = None
+    for o in overs:
+        if not o:
+            st = tuple(col_starts(expected[li]))
+            if keep_starts is None:
+                keep_starts = st
+            elif st != keep_starts:
+                raise SystemExit(f"{path}: 未超宽行列起点不一致")
+        li += 1
     if out == body:
         return None
     return [block[0]] + out + [block[-1]]
