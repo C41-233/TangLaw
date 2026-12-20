@@ -281,7 +281,9 @@ def insert_rel(rows, ke, cl, two_lead=False):
     one_lead（264 等旧形，组键=col0）：锚=config 序位在新客体之前、且序位最大；
     拆分链同位兄弟链（（主体谋杀）客体 词形）接排其后。无锚置顶。
     two_lead（256 拆两列新形，组键=(col0,col1)）：col0=裸客体取序；同基名的
-    兄弟链组（col1≠*）视为前驱接排其后（父母谋杀子 → 嫡母谋杀子…）。"""
+    兄弟链组（col1≠*）视为前驱接排其后（父母谋杀子 → 嫡母谋杀子…）。
+    同序位多组并列时取文件中最后一个组（孙 须整体排在 子 两链之后——2026-12-20
+    用户纠：孙 曾被插到 子 两链中间，＝并列 tie 只取首组的缺陷）。"""
     groups = OrderedDict()
     for i, l in enumerate(rows):
         cs = cells(l)
@@ -301,7 +303,7 @@ def insert_rel(rows, ke, cl, two_lead=False):
         else:
             if ik > ki or (ik == ki and split_of(k) is None):
                 continue
-        if best is None or ik > best[0]:
+        if best is None or ik >= best[0]:
             best = (ik, b)
     return (best[1] + 1) if best else 0
 
