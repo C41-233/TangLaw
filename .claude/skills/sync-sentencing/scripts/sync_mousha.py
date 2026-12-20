@@ -13,6 +13,9 @@
 - C `src/附录/5-尊卑相犯`：镜像文件内谋杀块＝该客体的基准行集，一行对一行；
   落盘保形幂等（格值全同→原行字节保留／行数相同只换值→旧行非空槽位替换
   （Tab 骨架原样）／行数变化→按旧块列起点众数流式重建）。
+  CFILES 值支持两形：列表形 [客体…]（整文件单块，合并客体要求行集全等）；
+  字典形 {客体: 主体表标题}（add_mousha_beiyu 拆分链登记，如 子女-.xml 双主体表
+  「父母对子女的犯罪」等），按标题唯一定位各表内谋杀块逐表镜像。
   2026-12-20 用户裁「按照与基准表一致的写法」：父母/祖父母/期亲尊长 三文件
   通配行已改显式 `预谋` 行、移入 CFILES 受管；主人（1-主人.xml 4 列无情节列
   通配）仍按 2026-10-28 既裁保留在 UNTOUCHED。
@@ -255,12 +258,73 @@ def b_plan(rows):
     return plan, skips
 
 
+def table_spans(L, p):
+    a0 = [i for i, l in enumerate(L) if l.startswith("<x-table")]
+    b0 = [i for i, l in enumerate(L) if l.startswith("</x-table")]
+    assert len(a0) == len(b0) and a0, "x-table 未闭合或缺失 " + p
+    return list(zip(a0, b0))
+
+
+def table_title(line):
+    m = re.search(r'title="([^"]*)"', line)
+    return m.group(1) if m else ""
+
+
+def c_fit(old, tgt5):
+    """保形幂等落新行：格值全同→原行字节保留；同行数→槽位替换；行数变→流式重建。"""
+    cur_cells = [cells(o) for o in old]
+    if cur_cells == tgt5:
+        return list(old)
+    if len(old) == len(tgt5):
+        return [substitute(o, v) for o, v in zip(old, tgt5)]
+    target = []
+    for c in range(5):
+        col = Counter(starts(o)[c] for o in old)
+        best = max(col.values())
+        target.append(min(v for v, n in col.items() if n == best))
+    return [flow_mkline(v, target) for v in tgt5]
+
+
 def c_plan(rows):
     byk = {}
     for r in rows:
         byk.setdefault(r[0], []).append(tuple(r[1:]))
     plan, skips = OrderedDict(), []
+
+    def plan_block(p, k, title, tgt5, L):
+        if title is None:
+            idx = [i for i, l in enumerate(L) if is_zm(l)]
+        else:
+            hit = [ab for ab in table_spans(L, p) if table_title(L[ab[0]]) == title]
+            assert len(hit) == 1, "C 主体表「%s」未唯一定位: %s @ %s" % (title, k, p)
+            a, b = hit[0]
+            idx = [i for i in range(a + 2, b) if is_zm(L[i])]
+        if not idx:
+            skips.append("C %s%s 无既有谋杀块，%d 行 SKIP（插入位置需人工定）"
+                         % (p, "「%s」" % title if title else "", len(tgt5)))
+            return None
+        assert idx == list(range(idx[0], idx[0] + len(idx))), "谋杀行不连续 " + p
+        old = [L[i] for i in idx]
+        assert all(len(cells(o)) == 5 for o in old), "既有谋杀行列数异常（4 列通配文件应入 UNTOUCHED）" + p
+        return {"k": k, "title": title, "idx": idx, "new": c_fit(old, tgt5)}
+
     for p, ks in CFILES.items():
+        if isinstance(ks, dict):
+            # 字典形（add_mousha_beiyu 拆分链登记）：客体 -> 主体表标题，逐表镜像
+            missing = [k for k in ks if not byk.get(k)]
+            if missing:
+                skips.append("C %s 基准无客体 %s，SKIP" % (p, "/".join(missing)))
+                continue
+            L = read(p)
+            blocks_p = []
+            for k, title in ks.items():
+                tgt5 = [list((ZUI,) + t) for t in byk[k]]
+                blk = plan_block(p, k, title, tgt5, L)
+                if blk:
+                    blocks_p.append(blk)
+            if blocks_p:
+                plan[p] = {"ks": ks, "blocks": blocks_p}
+            continue
         sets = [byk.get(k, []) for k in ks]
         missing = [k for k, s in zip(ks, sets) if not s]
         if missing:
@@ -268,29 +332,11 @@ def c_plan(rows):
             continue
         if len(sets) > 1:
             assert all(s == sets[0] for s in sets), "合并客体文件行集不一致 " + p
-        tgt = [(ZUI,) + t for t in sets[0]]
+        tgt5 = [list((ZUI,) + t) for t in sets[0]]
         L = read(p)
-        idx = [i for i, l in enumerate(L) if is_zm(l)]
-        if not idx:
-            skips.append("C %s 无既有谋杀块，%d 行 SKIP（插入位置需人工定）" % (p, len(tgt)))
-            continue
-        assert idx == list(range(idx[0], idx[0] + len(idx))), "谋杀行不连续 " + p
-        old = [L[i] for i in idx]
-        assert all(len(cells(o)) == 5 for o in old), "既有谋杀行列数异常（4 列通配文件应入 UNTOUCHED）" + p
-        tgt5 = [list(t) for t in tgt]
-        cur_cells = [cells(o) for o in old]
-        if cur_cells == tgt5:
-            new = list(old)  # 格值全同：原行字节保留（幂等）
-        elif len(old) == len(tgt5):
-            new = [substitute(o, v) for o, v in zip(old, tgt5)]  # 同行数：槽位替换
-        else:
-            target = []
-            for c in range(5):
-                col = Counter(starts(o)[c] for o in old)
-                best = max(col.values())
-                target.append(min(v for v, n in col.items() if n == best))
-            new = [flow_mkline(v, target) for v in tgt5]  # 行数变：流式重建
-        plan[p] = {"ks": ks, "idx": idx, "new": new}
+        blk = plan_block(p, ks[0], None, tgt5, L)
+        if blk:
+            plan[p] = {"ks": ks, "blocks": [blk]}
     return plan, skips
 
 
@@ -336,14 +382,16 @@ def plan():
                 print("  +", show(l))
     for p, d in cp.items():
         L = read(p)
-        cur = [L[i] for i in d["idx"]]
-        same = cur == d["new"]
-        print("== C %s：%s" % (p, "已一致" if same else "%d→%d 行" % (len(cur), len(d["new"]))))
-        if not same:
-            for l in cur:
-                print("  -", show(l))
-            for l in d["new"]:
-                print("  +", show(l))
+        for blk in d["blocks"]:
+            cur = [L[i] for i in blk["idx"]]
+            same = cur == blk["new"]
+            tag = "%s「%s」" % (p, blk["title"]) if blk["title"] else p
+            print("== C %s：%s" % (tag, "已一致" if same else "%d→%d 行" % (len(cur), len(blk["new"]))))
+            if not same:
+                for l in cur:
+                    print("  -", show(l))
+                for l in blk["new"]:
+                    print("  +", show(l))
     covered = set()
     for ks in CFILES.values():
         covered |= set(ks)
@@ -380,12 +428,14 @@ def apply():
         print("B [%s] %d→%d 行 / %d 段" % (d["pen"], len(cur), len(d["new"]), d["segs"]), p)
     for p, d in cp.items():
         L = read(p)
-        cur = [L[i] for i in d["idx"]]
-        if cur == d["new"]:
-            print("C 无改动", p)
-            continue
-        write(p, L[:d["idx"][0]] + d["new"] + L[d["idx"][-1] + 1:])
-        print("C %d→%d 行" % (len(cur), len(d["new"])), p)
+        for blk in reversed(d["blocks"]):  # 倒序落盘：后块行号不受前块行数变化影响
+            cur = [L[i] for i in blk["idx"]]
+            if cur == blk["new"]:
+                continue
+            L = L[:blk["idx"][0]] + blk["new"] + L[blk["idx"][-1] + 1:]
+            write(p, L)
+            tag = "%s「%s」" % (p, blk["title"]) if blk["title"] else p
+            print("C %d→%d 行" % (len(cur), len(blk["new"])), tag)
 
 
 def verify():
@@ -421,12 +471,13 @@ def verify():
         byk.setdefault(r[0], []).append(tuple(r[1:]))
     for p, d in cp.items():
         L, H = read(p), head(p)
-        cur = [L[i] for i in d["idx"]]
-        assert cur == d["new"], "C 块落后于基准（先 apply）: " + p
+        for blk in d["blocks"]:
+            cur = [L[i] for i in blk["idx"]]
+            assert cur == blk["new"], "C 块落后于基准（先 apply）: " + p
+            got = [tuple(cells(l)) for l in cur]
+            assert got == [(ZUI,) + t for t in byk[blk["k"]]], "C 行集 != 基准 " + p
+            print("C OK", p, blk["title"] or "", len(cur), "行")
         assert [l for l in L if not is_zm(l)] == [l for l in H if not is_zm(l)], "非谋杀行被改 " + p
-        got = [tuple(cells(l)) for l in cur]
-        assert got == [(ZUI,) + t for t in byk[d["ks"][0]]], "C 行集 != 基准 " + p
-        print("C OK", p, len(cur), "行")
     for p in UNTOUCHED:
         assert read(p) == head(p), "UNTOUCHED 文件被改 " + p
         print("UNTOUCHED OK", p)
