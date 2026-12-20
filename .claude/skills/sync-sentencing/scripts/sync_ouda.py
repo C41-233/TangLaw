@@ -578,15 +578,45 @@ def d_target_cols(b):
     return [b.d_col1]
 
 
-def d_desired(b, has_evil_col, col1):
+def d_hdr_form(hdr):
+    """D 块列形：两列形=表头第 2 格为 *（客体|*|情节|刑罚|[十恶]|法条，6+1）；否则单列形。
+    返回 (two, evil)。"""
+    two = len(hdr) >= 2 and hdr[1] == "*"
+    rest = hdr[2:] if two else hdr[1:]
+    assert rest in (["情节", "刑罚", "十恶", "法条"], ["情节", "刑罚", "法条"]), "D 表头异常: %r" % (hdr,)
+    return two, rest[-2] == "十恶"
+
+
+def d_desired(b, hdr):
+    two, evil = d_hdr_form(hdr)
     out = []
     for lab, val, ev, art in b.ft:
-        if has_evil_col:
-            out.append([col1, lab, val, ev if b.has_evil else None, art])
+        row = []
+        if two:
+            # 6+1 两列形：非殴式行 col1=族名 col2=*；殴式行 col1=裸客体 col2=主体词形
+            row.append(b.object if b.subject else b.d_col1)
+            row.append(b.d_col1 if b.subject else "*")
         else:
-            assert not b.has_evil, "D 表无十恶列而基准有十恶值: %s %s" % (lab, ev)
-            out.append([col1, lab, val, art])
+            row.append(b.d_col1)
+        row.append(lab)
+        row.append(val)
+        if evil:
+            row.append(ev if b.has_evil else None)
+        row.append(art)
+        out.append(row)
     return out
+
+
+def d_row_match(b, hdr, c):
+    """D 行匹配：单列形 col1=族名；两列形 殴式行 (裸客体, 主体词形)、非殴式行 (族名, *)。"""
+    if not c:
+        return False
+    two, _ = d_hdr_form(hdr)
+    if two:
+        if b.subject:
+            return c[0] == b.object and len(c) > 1 and c[1] == b.d_col1
+        return c[0] == b.d_col1 and len(c) > 1 and c[1] == "*"
+    return c[0] == b.d_col1
 
 
 def apply_row_groups(L, groups_new):
@@ -604,15 +634,17 @@ def apply_row_groups(L, groups_new):
 def d_plan(b):
     bom, L = read(DTAB)
     blocks = parse_d_blocks(L)
-    groups = []  # (blk, col1, [row idx])
+    groups = []  # (blk, key, [row idx])
     for blk in blocks:
+        two = d_hdr_form(blk["hdr"])[0]
         bycol = OrderedDict()
         for k in range(blk["start"] + 2, blk["close"]):
             c = cells(L[k])
-            if c and c[0] == b.d_col1:
-                bycol.setdefault(c[0], []).append(k)
-        for col, idxs in bycol.items():
-            groups.append((blk, col, idxs))
+            if d_row_match(b, blk["hdr"], c):
+                key = tuple(c[:2]) if (two and b.subject) else c[0]
+                bycol.setdefault(key, []).append(k)
+        for key, idxs in bycol.items():
+            groups.append((blk, key, idxs))
     if not groups:
         cols = d_target_cols(b)  # 历史分词/合体别名
         for blk in blocks:
@@ -621,17 +653,14 @@ def d_plan(b):
                 c = cells(L[k])
                 if c and c[0] in cols:
                     bycol.setdefault(c[0], []).append(k)
-            for col, idxs in bycol.items():
-                groups.append((blk, col, idxs))
+            for key, idxs in bycol.items():
+                groups.append((blk, key, idxs))
         if not groups:
             raise AssertionError("D 无该客体行（客体=%s，别名=%r）: %s" % (b.d_col1, cols, DTAB))
     gnew = []
-    for blk, col, idxs in groups:
-        assert idxs == list(range(idxs[0], idxs[-1] + 1)), "D 该客体行不连续: " + col
-        hdr = blk["hdr"]
-        has_evil_col = hdr == ["客体", "情节", "刑罚", "十恶", "法条"]
-        assert has_evil_col or hdr == ["客体", "情节", "刑罚", "法条"], "D 表头异常: %r" % (hdr,)
-        desired = d_desired(b, has_evil_col, col)
+    for blk, key, idxs in groups:
+        assert idxs == list(range(idxs[0], idxs[-1] + 1)), "D 该客体行不连续: %r" % (key,)
+        desired = d_desired(b, blk["hdr"])
         old_rows = [cells(L[k]) for k in idxs]
         if len(old_rows) == len(desired) and all(row_eq(o, d) for o, d in zip(old_rows, desired)):
             continue
