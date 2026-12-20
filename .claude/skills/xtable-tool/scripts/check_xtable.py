@@ -35,21 +35,52 @@ def disp_width(s: str) -> int:
     return sum(1 if ch == "×" else (2 if ord(ch) > 0x7F else 1) for ch in s)
 
 
-def expected_aligned_lines(header, rows):
-    """按 align_xtable_full 约定生成对齐后的行（列表[str]，不含换行）：
-    每列宽=数据行最大显示宽度；空格补齐；列间单 Tab；末列不补尾；
-    表头按 max(列宽, 表头自身宽) 补齐（防粘连）。"""
+def cell_chars(s):
+    """字符数（超长判定用）：含字面 \\n 的格取最长单行；每字符计 1。
+    与同 skill 的 align_xtable_full.py 保持一致。"""
+    return max(len(part) for part in s.split("\\n"))
+
+
+def is_oversized(rows):
+    return any(cell_chars(c) > 10 for r in rows for c in r)
+
+
+def build_groups(rows_seq, blank_before):
+    """相邻（中间无空行）且第一列相等 → 同组。"""
+    groups = []
+    for i, r in enumerate(rows_seq):
+        if i > 0 and not blank_before[i] and rows_seq[i - 1][0] == r[0]:
+            groups[-1].append(i)
+        else:
+            groups.append([i])
+    return groups
+
+
+def expected_aligned_lines(header, rows_seq, blank_before):
+    """按统一对齐算法（2026-12-20 用户定稿，与 align_xtable_full.py 一致）生成期望行：
+    分组（相邻连续同首列）→ 组内任一数据格字符数>10 的组为超长组、退出整表对齐；
+    每个超长组各自按组内行集取列宽，所有非超长组按整体行集取列宽；
+    空格补齐、列间单 Tab、末列不补尾；表头对齐整体列起点（超宽按自身宽防粘连）。"""
     ncol = len(header)
-    colw = [max(disp_width(r[c]) for r in rows) for c in range(ncol)]
-    hw = [max(colw[c], disp_width(header[c])) for c in range(ncol)]
-    lines = []
-    lines.append("\t".join(
+    groups = build_groups(rows_seq, blank_before)
+    overs = [is_oversized([rows_seq[i] for i in g]) for g in groups]
+    whole_idx = [i for g, o in zip(groups, overs) if not o for i in g]
+    if whole_idx:
+        colw = [max(disp_width(rows_seq[i][c]) for i in whole_idx) for c in range(ncol)]
+        hw = [max(colw[c], disp_width(header[c])) for c in range(ncol)]
+    else:  # 整体路为空：表头按自身宽
+        colw = None
+        hw = [disp_width(header[c]) for c in range(ncol)]
+    lines = ["\t".join(
         (header[c] + " " * (hw[c] - disp_width(header[c]))) if c < ncol - 1 else header[-1]
-        for c in range(ncol)))
-    for r in rows:
-        cells = [r[c] + " " * (colw[c] - disp_width(r[c])) for c in range(ncol - 1)]
-        cells.append(r[-1])
-        lines.append("\t".join(cells))
+        for c in range(ncol))]
+    for g, o in zip(groups, overs):
+        use = colw if not o else [max(disp_width(rows_seq[i][c]) for i in g) for c in range(ncol)]
+        for i in g:
+            r = rows_seq[i]
+            lines.append("\t".join(
+                (r[c] + " " * (use[c] - disp_width(r[c]))) if c < ncol - 1 else r[-1]
+                for c in range(ncol)))
     return lines
 
 
@@ -64,7 +95,7 @@ def check_file(path: Path):
     header_tokens = None
     header_line = None
     block_count = 0
-    block_raw = []  # (lineno, line) 非空行，供对齐校验
+    block_items = []  # ("row",(行号,strip后行)) / ("blank",None)；空行作分组边界参与对齐校验
     block_uniform = True  # 列数是否一致（不一致时跳过对齐校验）
     lx = is_liangxing(path)
 
@@ -77,7 +108,7 @@ def check_file(path: Path):
             header_count = None
             header_tokens = None
             header_line = None
-            block_raw = []
+            block_items = []
             block_uniform = True
             block_count += 1
             continue
@@ -89,15 +120,25 @@ def check_file(path: Path):
                 header_tokens = None
                 continue
             # 对齐校验（仅列数一致的块；报告级，不影响退出码）
-            if block_uniform and header_tokens and len(block_raw) >= 2:
-                rows = [effective_tokens(bl) for _, bl in block_raw[1:]]
-                if all(len(r) == len(header_tokens) for r in rows):
-                    expected = expected_aligned_lines(header_tokens, rows)
-                    actual = [bl.rstrip() for _, bl in block_raw]
+            # row_items_all[0] 为表头行，数据行自其之后开始
+            row_items_all = [v for k, v in block_items if k == "row"]
+            if block_uniform and header_tokens and len(row_items_all) >= 2:
+                rows_seq = [effective_tokens(bl) for _, bl in row_items_all[1:]]
+                blank_flags, seen_blank = [], True
+                for k, _v in block_items:
+                    if k == "blank":
+                        seen_blank = True
+                    else:
+                        blank_flags.append(seen_blank)
+                        seen_blank = False
+                blank_before = blank_flags[1:]  # 去掉表头位
+                if all(len(r) == len(header_tokens) for r in rows_seq):
+                    expected = expected_aligned_lines(header_tokens, rows_seq, blank_before)
+                    actual = [bl for _, bl in row_items_all]
                     bad = [n for n, (ex, ac) in enumerate(zip(expected, actual), 1) if ex != ac]
                     if bad:
                         align_issues.append(
-                            f"{path}:{header_line}  未对齐 {len(bad)}/{len(actual)} 行（首行@{block_raw[0][0]+bad[0]}）"
+                            f"{path}:{header_line}  未对齐 {len(bad)}/{len(actual)} 行（@{row_items_all[bad[0]-1][0]}）"
                         )
             in_block = False
             header_count = None
@@ -105,10 +146,12 @@ def check_file(path: Path):
             continue
 
         if not stripped:
+            if in_block:
+                block_items.append(("blank", None))
             continue
 
         if in_block:
-            block_raw.append((idx, stripped))
+            block_items.append(("row", (idx, stripped)))
             toks = effective_tokens(raw)
             if header_count is None:
                 header_count = len(toks)
@@ -188,12 +231,12 @@ def main():
         print(f"\n畸形 {len(all_issues)} 处（{len(files)} 文件 / {total_blocks} 表）")
         if all_align:
             print(f"（另有未对齐 {len(all_align)} 表，明细在畸形清零后重跑可见；"
-                  "修复用 x-table-converter 的 align_xtable_full.py --write）")
+                  "修复用 xtable-tool 的 align_xtable_full.py --write）")
         sys.exit(1)
     if all_align:
         print("\n".join(all_align))
         print(f"\n对齐 {len(files)} 文件 {total_blocks} 表：未对齐 {len(all_align)} 表"
-              "（报告级，不影响退出码；修复用 x-table-converter 的 align_xtable_full.py --write）")
+              "（报告级，不影响退出码；修复用 xtable-tool 的 align_xtable_full.py --write）")
         sys.exit(0)
     print(f"OK {len(files)} 文件 {total_blocks} 表，未发现畸形，全部对齐")
     sys.exit(0)
