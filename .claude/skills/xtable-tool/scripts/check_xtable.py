@@ -31,7 +31,7 @@ def effective_tokens(line: str):
 
 def disp_width(s: str) -> int:
     """显示宽度：×（U+00D7）按 1 格，中文/全角（codepoint>0x7F）按 2 格，其余 ASCII 1 格。
-    与 x-table-converter/align_xtable_full.py 一致。"""
+    与同 skill 的 align_xtable_full.py 一致。"""
     return sum(1 if ch == "×" else (2 if ord(ch) > 0x7F else 1) for ch in s)
 
 
