@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
 add_mousha_beiyu.py —— 谋杀卑幼新客体一键落地（可复用脚本）
@@ -8,11 +8,19 @@ add_mousha_beiyu.py —— 谋杀卑幼新客体一键落地（可复用脚本�
   python .claude/skills/sync-sentencing/scripts/add_mousha_beiyu.py <客体> [--dry]
   --dry 只推导与预览，不写盘、不提交、不跑同步。
 
+多主体客体自动拆链（2026-12-20 用户裁「子 分为 （父母谋杀）子 和
+（嫡母、继母、慈母、养父母谋杀）子」）：殴杀量刑表同客体多行时，逐锚点行拆链——
+主体＝第二列去「殴＋客体」尾，链名＝（主体谋杀）客体；逐链串行落格（后链见前链
+已落行：插入序 config 剥标记随基名取序、同位兄弟链接排其后；C 落点按主体路由到
+「主体对完整名的犯罪」标题表；CFILES 登记为 {客体: 表题} 字典形，sync 两脚本
+已支持按表路由）。单主体客体行为与旧版完全一致。
+
 每客体自动完成（各步独立幂等，中断后重跑自动收敛）：
-  1. 锚点：殴杀量刑表 该客体行（须恰一行；多主体行如 子 → FAIL）取
-     非刃故杀/刃故杀（列值取「（故殴）」段或单值，去「皆」）；刃差（两值不等）→ FAIL
-     （256-谋杀「（用刃）」列形 与 刃差谋杀量刑表形 待用户裁定，如 孙/子）。
-  2. 谋杀量刑表（X）.xml 新建（src/释义/量刑表/谋杀/，代表名；主犯=谋杀三档；
+  1. 锚点：殴杀量刑表 该客体各行 → 拆链；取 非刃故杀/刃故杀（列值取「（故殴）」段
+     或单值，去「皆」）；任一链刃差（两值不等）→ FAIL（256-谋杀「（用刃）」列形 与
+     刃差谋杀量刑表形 待用户裁定，如 孙/子）。
+  2. 谋杀量刑表（X）.xml 新建（src/释义/量刑表/谋杀/；拆分链文件名拼接形
+     谋杀量刑表（父母谋杀子）.xml，循 殴打量刑表（父母殴子） 先例；主犯=谋杀三档；
      预谋/致伤：从犯（重要作用）=−1、（次要作用）同值不另减、（没有实施）=−2；
      致死：−1/−2/−3。UTF-8 无 BOM、CRLF、无尾换行，循兄弟之子模板）。
   3. 256-谋杀.xml 上表+1行、下表+预谋/致伤/致死 3行（预谋=故杀−2/致伤=−1/致死=故杀；
@@ -21,14 +29,18 @@ add_mousha_beiyu.py —— 谋杀卑幼新客体一键落地（可复用脚本�
      （意图杀人=谋杀预谋−2、意图杀人致伤=谋杀致伤−2、意图致人疾苦=再−2、
      意图致人疾苦致伤=再−2、两致死档=谋杀死刑档不减等；十恶：厌魅 意图杀人三档
      不道\\n不睦、诅咒 不睦、疾苦一律 -；法条 264）。
-  5. 插入位＝config/客体优先级.txt 序（完美匹配→最长前缀匹配；未收录 FAIL）。
-  6. C 侧 5-尊卑相犯 落 目录 -.xml（用户裁「尊卑应插入到 兄弟之子（女） 中」＋
-     通则「未明确说明时男女同处理，子 表示 子女」；映射见 CMAP，未收录 FAIL）：
-     播种 谋杀3行＋厌魅6行＋诅咒6行——5 列头表插于首个后继罪行块（殴打等）前；
-     4 列旧形（无十恶列）→ 文件首表前插独立 x-table（自带 5 列头，循 92ebacc 形）。
+  5. 插入位＝config/客体优先级.txt 序（完美匹配→最长前缀匹配；拆分链剥
+     （主体谋杀）标记随基名取序；未收录 FAIL）。
+  6. C 侧 5-尊卑相犯 落 目录 -.xml（基名映射见 CMAP，未收录 FAIL）：
+     播种 谋杀3行＋厌魅6行＋诅咒6行——拆分链按主体路由到「主体对完整名的犯罪」
+     标题表（循 子女-.xml 既有双主体表结构；表缺失/4 列旧形 → FAIL 人工定位）；
+     非拆分链落首表（5 列头表插于首个后继罪行块（殴打等）前；4 列旧形→文件首表前
+     插独立 x-table（自带 5 列头，循 92ebacc 形））。
   7. B 侧 4-量刑表 刑罚文件无同族罪块时播种（谋杀锚 厌魅块前、厌魅锚 诅咒块前、
      诅咒锚 厌魅块后；无锚可依 → FAIL 人工定位，落过一次后由同步脚本接管）。
-  8. 分笔提交（基准+量刑表 / 种子+CFILES 登记 / 同步落盘，只 add 本次涉及路径），
+  8. CFILES 登记（sync_mousha.py/sync_yanmei.py）：非拆分链 列表形；拆分链
+     字典形 {客体: 表题}（同文件续链并入既有字典；同文件已有列表形登记则 FAIL）。
+  9. 分笔提交（基准+量刑表 / 种子+CFILES 登记 / 同步落盘，只 add 本次涉及路径），
      然后依次跑 sync_mousha plan→apply→verify 与 sync_yanmei plan→apply→verify
      （任一 FAIL 即止，按输出修复本脚本后重跑即可收敛）。
 """
@@ -67,8 +79,17 @@ MOU_STAGES = ["预谋", "致伤", "致死"]
 LATER_BLOCKS = {"殴打", "过失杀伤", "詈骂", "告言", "诬告", "诈称",
                 "闻丧", "居丧", "供养有缺", "违犯教令"}
 
-# C 落点映射：代表名 -> (5-尊卑相犯 相对路径, 完整类推名)。用户裁：落目录 -.xml、
-# 未明确说明时男女同处理（子 表示 子女）。未收录客体 → FAIL 待登记。
+MARK_RE = re.compile(r"^（(.+)谋杀）(.+)$")
+
+
+def split_of(ke):
+    """（主体谋杀）客体 拆分链名 → (主体, 基名)；非拆分名 → None。"""
+    m = MARK_RE.match(ke)
+    return (m.group(1), m.group(2)) if m else None
+
+
+# C 落点映射：基名 -> (5-尊卑相犯 相对路径, 完整类推名)。用户裁：落目录 -.xml、
+# 未明确说明时男女同处理（子 表示 子女）。拆分链共用基名落点文件。未登记 → FAIL。
 CMAP = OrderedDict([
     ("兄弟之子", ("2-亲属/3-期亲/2-期亲卑幼/1-期亲卑属/1-兄弟之子（女）/-.xml", "兄弟之子（女）")),
     ("弟妹", ("2-亲属/3-期亲/2-期亲卑幼/2-期亲弟妹/1-弟妹.xml", "弟妹")),
@@ -168,6 +189,11 @@ def blocks(L):
     return list(zip(a0, b0))
 
 
+def table_title(line):
+    m = re.search(r'title="([^"]*)"', line)
+    return m.group(1) if m else ""
+
+
 def pen(s):
     return s[1:] if s.startswith("皆") else s
 
@@ -205,6 +231,10 @@ def config_list():
 
 
 def cindex(cl, k):
+    """config 序位：拆分链剥 （主体谋杀） 标记随基名取序；再完美匹配→最长前缀匹配。"""
+    m = split_of(k)
+    if m and m[1] in cl:
+        return cl.index(m[1])
     if k in cl:
         return cl.index(k)
     best = None
@@ -212,13 +242,14 @@ def cindex(cl, k):
         if k.startswith(p) and (best is None or len(p) > len(cl[best])):
             best = i
     if best is None:
-        fail("客体不在 config/客体优先级.txt（无完美/前缀匹配）: " + k)
+        fail("客体不在 config/客体优先级.txt（无完美/前缀匹配，拆分链亦未随基名命中）: " + k)
     return best
 
 
 def insert_rel(rows, ke, cl):
     """rows=某表数据行；返回新客体行应插入的相对行号（0=紧随表头）。
-    锚=config 序位在新客体之前、且序位最大的既有客体；无则置顶。"""
+    锚=config 序位在新客体之前、且序位最大的既有客体；拆分链同位（同基名）的
+    兄弟链行视为前驱接排其后（父母谋杀子 → 嫡母谋杀子…）。无锚置顶。"""
     groups = OrderedDict()
     for i, l in enumerate(rows):
         cs = cells(l)
@@ -230,7 +261,7 @@ def insert_rel(rows, ke, cl):
     best = None
     for k, (a, b) in groups.items():
         ik = cindex(cl, k)
-        if ik >= ki:
+        if ik > ki or (ik == ki and split_of(k) is None):
             continue
         if best is None or ik > best[0]:
             best = (ik, b)
@@ -278,8 +309,10 @@ def run_sync(name, args):
     return out
 
 
-# ---------- 派生 ----------
-def derive(ke):
+# ---------- 拆链派生 ----------
+def derive_all(ke):
+    """殴杀量刑表锚点 → 拆链清单。多主体行拆 （主体谋杀）客体 链（用户裁 2026-12-20）；
+    减等逐链程序化验算；任一链刃差 → 集中 FAIL（两处表形待用户裁定）。"""
     L = read(OU_SHA)
     bl = blocks(L)
     assert len(bl) == 1, "殴杀量刑表应单表"
@@ -288,30 +321,67 @@ def derive(ke):
     hits = [r for r in rows if r[0] == ke]
     if not hits:
         fail("殴杀量刑表无该客体行（基准缺位，须用户提供）: " + ke)
-    if len(hits) > 1:
-        fail("殴杀量刑表该客体有多行（多主体锚点歧义，须用户裁定取哪行）: %s ×%d" % (ke, len(hits)))
-    r = hits[0]
-    assert len(r) == 4, "殴杀量刑表行列数异常: " + str(r)
-    fw = pen(gu_sha(r[2]))
-    ry = pen(gu_sha(r[3]))
-    if fw != ry:
-        fail("%s 存在刃差（非刃故杀=%s，用刃故杀=%s）。按规则须拆双链，但两处表形待用户裁定：\n"
-             "  ① 256-谋杀 上表「（用刃）」三列列形（分块置尾 / 逐档并置）\n"
-             "  ② 谋杀量刑表（%s）刃差表形（现模板仅无刃差形）\n"
-             "裁定后扩展本脚本再执行。" % (ke, fw, ry, ke))
-    zhi_si = fw
-    zhi_shang = step_down(zhi_si, 1)
-    yu_mou = step_down(zhi_si, 2)
-    k_sha = step_down(yu_mou, 2)      # 意图杀人 = 谋杀预谋 −2
-    k_shang = step_down(zhi_shang, 2)  # 意图杀人致伤 = 谋杀致伤 −2
-    kb_sha = step_down(k_sha, 2)       # 意图致人疾苦 = 再 −2
-    kb_shang = step_down(k_shang, 2)   # 意图致人疾苦致伤 = 再 −2
-    print("锚点 %s：非刃故杀=%s（用刃故杀=%s 同值，无刃差）" % (ke, fw, ry))
-    for name, v in (("谋杀预谋", yu_mou), ("谋杀致伤", zhi_shang), ("谋杀死刑", zhi_si),
-                    ("厌魅/诅咒 意图杀人", k_sha), ("意图杀人致伤", k_shang), ("意图杀人致死", zhi_si),
-                    ("意图致人疾苦", kb_sha), ("意图致人疾苦致伤", kb_shang), ("意图致人疾苦致死", zhi_si)):
-        print("  %-18s %s" % (name, v))
-    return yu_mou, zhi_shang, zhi_si, k_sha, k_shang, kb_sha, kb_shang
+    chains = []
+    for r in hits:
+        assert len(r) == 4, "殴杀量刑表行列数异常: " + str(r)
+        if len(hits) == 1:
+            name, subj = ke, None
+        else:
+            tail = "殴" + ke
+            assert r[1].endswith(tail), "多主体行第二列词形异常（应为主体+殴+客体）: " + r[1]
+            subj = r[1][:-len(tail)]
+            assert subj, "主体为空: " + r[1]
+            name = "（%s谋杀）%s" % (subj, ke)
+        chains.append({"ke": name, "subj": subj,
+                       "fw": pen(gu_sha(r[2])), "ry": pen(gu_sha(r[3]))})
+    for ch in chains:
+        if ch["fw"] != ch["ry"]:
+            continue  # 刃差链不派生，集中报闸门
+        ch["zhi_si"] = ch["fw"]
+        ch["zhi_shang"] = step_down(ch["zhi_si"], 1)
+        ch["yu_mou"] = step_down(ch["zhi_si"], 2)
+        ch["k_sha"] = step_down(ch["yu_mou"], 2)        # 意图杀人 = 谋杀预谋 −2
+        ch["k_shang"] = step_down(ch["zhi_shang"], 2)   # 意图杀人致伤 = 谋杀致伤 −2
+        ch["kb_sha"] = step_down(ch["k_sha"], 2)        # 意图致人疾苦 = 再 −2
+        ch["kb_shang"] = step_down(ch["k_shang"], 2)    # 意图致人疾苦致伤 = 再 −2
+    for ch in chains:
+        tag = "锚点 %s［主体 %s］" % (ch["ke"], ch["subj"]) if ch["subj"] else "锚点 %s" % ke
+        if ch["fw"] != ch["ry"]:
+            print("刃差链 %s：非刃故杀=%s，用刃故杀=%s" % (ch["ke"], ch["fw"], ch["ry"]))
+            continue
+        print("%s：非刃故杀=%s（用刃故杀=%s 同值，无刃差）" % (tag, ch["fw"], ch["ry"]))
+        for name, v in (("谋杀预谋", ch["yu_mou"]), ("谋杀致伤", ch["zhi_shang"]), ("谋杀死刑", ch["zhi_si"]),
+                        ("厌魅/诅咒 意图杀人", ch["k_sha"]), ("意图杀人致伤", ch["k_shang"]),
+                        ("意图杀人致死", ch["zhi_si"]), ("意图致人疾苦", ch["kb_sha"]),
+                        ("意图致人疾苦致伤", ch["kb_shang"]), ("意图致人疾苦致死", ch["zhi_si"])):
+            print("  %-18s %s" % (name, v))
+    bad = [ch for ch in chains if ch["fw"] != ch["ry"]]
+    if bad:
+        fail("存在刃差链（非刃故杀≠用刃故杀），按规则须拆双链，但两处表形待用户裁定：\n"
+             + "\n".join("  · %s：非刃故杀=%s，用刃故杀=%s" % (ch["ke"], ch["fw"], ch["ry"]) for ch in bad)
+             + "\n  ① 256-谋杀 上表「（用刃）」三列列形（分块置尾 / 逐档并置）\n"
+             "  ② 谋杀量刑表刃差表形（现模板仅无刃差形）\n"
+             "裁定后扩展本脚本再执行。")
+    return chains
+
+
+def lx_path_of(ch, base):
+    """谋杀量刑表 文件路径：拆分链拼接形（循 殴打量刑表（父母殴子） 先例），单主体直名。"""
+    if ch["subj"]:
+        return "%s/谋杀量刑表（%s谋杀%s）.xml" % (LX_DIR, ch["subj"], base)
+    return "%s/谋杀量刑表（%s）.xml" % (LX_DIR, ch["ke"])
+
+
+def route_table(L, ch, c_full, c_path):
+    """C 文件内该链落点表 (a, b)：拆分链按「主体对完整名的犯罪」标题精确定位
+    （循 子女-.xml 既有双主体表结构）；非拆分链取首表（旧例）。"""
+    spans = blocks(L)
+    if not ch["subj"]:
+        return spans[0]
+    want = "%s对%s的犯罪" % (ch["subj"], c_full)
+    hit = [ab for ab in spans if table_title(L[ab[0]]) == want]
+    assert len(hit) == 1, "C 主体表「%s」未唯一定位（缺失或重复，须人工定位）: %s @ %s" % (want, c_full, c_path)
+    return hit[0]
 
 
 def lx_file_lines(yu, shang, si):
@@ -325,26 +395,15 @@ def lx_file_lines(yu, shang, si):
     ]
 
 
-def main():
-    args = [a for a in sys.argv[1:]]
-    dry = "--dry" in args
-    args = [a for a in args if a != "--dry"]
-    if len(args) != 1 or not args[0]:
-        print(__doc__)
-        raise SystemExit(2)
-    ke = args[0]
-    cl = config_list()
-    cindex(cl, ke)  # 序位检查前置
-    if ke not in CMAP:
-        fail("客体不在本脚本 CMAP（5-尊卑相犯 落点未登记）: " + ke)
-    c_rel, c_full = CMAP[ke]
-    c_path = os.path.join(CTAB, c_rel)
-    if not os.path.exists(full(c_path)):
-        fail("C 落点文件不存在（新建须用户显式授权）: " + c_path)
-
-    yu, shang, si, k_sha, k_shang, kb_sha, kb_shang = derive(ke)
-    lx_path = "%s/谋杀量刑表（%s）.xml" % (LX_DIR, ke)
+def run_chain(ch, base, c_rel, c_full, cl, dry):
+    """单链落地管线（基准→量刑表→播种→登记→同步）；dry=True 只推导与预览。"""
+    ke = ch["ke"]
+    yu, shang, si = ch["yu_mou"], ch["zhi_shang"], ch["zhi_si"]
+    k_sha, k_shang, kb_sha, kb_shang = ch["k_sha"], ch["k_shang"], ch["kb_sha"], ch["kb_shang"]
+    lx_path = lx_path_of(ch, base)
     lx_exists = os.path.exists(full(lx_path))
+    c_path = os.path.join(CTAB, c_rel)
+    subj_tag = "（拆分链，主体 %s）" % ch["subj"] if ch["subj"] else ""
 
     # ---- 值行（无条件构造；new 用于写基准，播种复用） ----
     up_vals = [ke, yu, shang, si]
@@ -403,7 +462,7 @@ def main():
                               (at_t, [flow_mkline(v, col_targets(dt_rows, 5)) for v in dts])]))
 
     if dry:
-        print("---- dry 预览（不写盘不提交不同步） ----")
+        print("---- dry 预览（链 %s%s，不写盘不提交不同步） ----" % (ke, subj_tag))
         for p, ins in edits:
             print("[编辑]", p)
             for at, rws in ins:
@@ -414,7 +473,9 @@ def main():
             print("[新建]", lx_path)
             for l in lx_file_lines(yu, shang, si):
                 print("   ", show(l))
-        print("[C 播种]", c_path, "（谋杀3+厌魅6+诅咒6 行）")
+        Lc = read(c_path)
+        ra, rb = route_table(Lc, ch, c_full, c_path)
+        print("[C 播种]", c_path, "「%s」表（谋杀3+厌魅6+诅咒6 行）" % table_title(Lc[ra]))
         print("[CFILES 登记] sync_mousha.py / sync_yanmei.py ←", c_rel)
         bm = bfile_map()
         seed_specs = []
@@ -440,7 +501,6 @@ def main():
                 continue
             print("[B 播种将执行] %s @ %s（锚 %s 块%s）段=%s"
                   % (zui, bp, az, "有" if anch else "缺失→将FAIL", "/".join(qs)))
-        print("dry 完成")
         return
 
     # 1) 基准 + 谋杀量刑表
@@ -458,16 +518,16 @@ def main():
               "厌魅/诅咒 意图杀人%s/杀人致伤%s/杀人致死%s/疾苦%s/疾苦致伤%s/疾苦致死%s"
               "（意图杀人=谋杀−2、致伤=谋杀致伤−2、疾苦再−2、致死档不减等；为求爱媚 ×；"
               "意图杀人十恶 厌魅 不道\\n不睦/诅咒 不睦、疾苦 -）；插入位按 config/客体优先级；"
-              "谋杀量刑表（%s）按模板新建（从犯 预谋致伤 −1/−2 次要同值、致死 −1/−2/−3）；docs/ 不代入"
-              % (ke, "" if new_mode else "（收敛重跑，基准已落地）", si, yu, shang, si,
-                 k_sha, k_shang, si, kb_sha, kb_shang, si, ke),
+              "谋杀量刑表按模板新建（从犯 预谋致伤 −1/−2 次要同值、致死 −1/−2/−3）；docs/ 不代入"
+              % (ke, subj_tag, si, yu, shang, si,
+                 k_sha, k_shang, si, kb_sha, kb_shang, si),
               c1_paths)
 
     # 2) C 播种 + CFILES 登记 + B 播种
     seed_paths = []
     L = read(c_path)
-    if not any(cells(l) and cells(l)[0] == "谋杀" for l in L):
-        a0, b0 = blocks(L)[0]
+    a0, b0 = route_table(L, ch, c_full, c_path)
+    if not any(cells(l) and cells(l)[0] == "谋杀" for l in L[a0 + 2:b0]):
         hdr = cells(L[a0 + 1])
         n = len(hdr)
         if n == 5:
@@ -481,8 +541,9 @@ def main():
                     + [flow_mkline(v, tg) for v in dt_vals_zz] + [""])
             write(c_path, splice(L, [(later[0], rows)]))
             seed_paths.append(c_path)
-            print("C 播种（5列表内插于后继块前）", c_path)
-        elif n == 4:
+            print("C 播种（5列%s插于后继块前）"
+                  % ("主体表「%s」" % table_title(L[a0]) if ch["subj"] else "首表"), c_path)
+        elif n == 4 and not ch["subj"]:
             blk = (['<x-table title="尊长对%s的犯罪">' % c_full,
                     "罪行\t*\t法定刑\t十恶\t法条"]
                    + [TAB.join(v) for v in dn_vals] + [""]
@@ -493,23 +554,40 @@ def main():
             seed_paths.append(c_path)
             print("C 播种（4列旧形→文件首表前独立块）", c_path)
         else:
-            fail("C 文件首表表头 %d 列，形态不明: %s" % (n, c_path))
+            fail("C 表头 %d 列%s，形态不明（拆分链须 5 列主体表）: %s" % (n, subj_tag, c_path))
     else:
-        print("C 已播种，跳过", c_path)
+        print("C 已播种，跳过", c_path, "「%s」表" % table_title(L[a0]))
 
     for script in ("sync_mousha.py", "sync_yanmei.py"):
         sp = os.path.join(SYNC_DIR, script)
         t = open(full(sp), encoding="utf-8", newline="").read()
-        entry = '    ("%s", ["%s"]),' % (c_rel, ke)
-        if entry in t:
-            print("CFILES 已登记，跳过", script)
-            continue
-        m = re.search(r"CFILES = OrderedDict\(\[(.*?)\n\]\)", t, re.S)
-        assert m, "CFILES 块定位失败: " + script
-        t2 = t[:m.end(1)] + CRLF + entry + t[m.end(1):]
-        open(full(sp), "w", encoding="utf-8", newline="").write(t2)
+        m2 = re.search(r"CFILES = OrderedDict\(\[(.*?)\n\]\)", t, re.S)
+        assert m2, "CFILES 块定位失败: " + script
+        if ch["subj"]:
+            title = "%s对%s的犯罪" % (ch["subj"], c_full)
+            pair = '"%s": "%s"' % (ke, title)
+            if pair in t:
+                print("CFILES 已登记，跳过", script)
+                continue
+            m3 = re.search(r'\("%s", \{(.*?)\}\),' % re.escape(c_rel), t, re.S)
+            if m3:  # 同文件既有字典形登记 → 并入
+                t = t[:m3.end(1)] + ", " + pair + t[m3.end(1):]
+                print("CFILES 并入字典", script, "→", c_rel)
+            else:
+                assert ('("%s", [' % c_rel) not in t, \
+                    "同文件已按列表形登记，拆分链字典形登记冲突，须人工处理: " + script
+                entry = '    ("%s", {"%s": "%s"}),' % (c_rel, ke, title)
+                t = t[:m2.end(1)] + CRLF + entry + t[m2.end(1):]
+                print("CFILES 登记（字典形）", script)
+        else:
+            entry = '    ("%s", ["%s"]),' % (c_rel, ke)
+            if entry in t:
+                print("CFILES 已登记，跳过", script)
+                continue
+            t = t[:m2.end(1)] + CRLF + entry + t[m2.end(1):]
+            print("CFILES 登记", script)
+        open(full(sp), "w", encoding="utf-8", newline="").write(t)
         seed_paths.append(sp)
-        print("CFILES 登记", script)
 
     bm = bfile_map()
     seed_specs = []
@@ -551,9 +629,11 @@ def main():
         write(bp, splice(L, [(at, ins)]))
         b_touched[bp] = 1
         print("B 播种 [%s %s]" % (zui, p_), bp)
-    commit_if("%s 种子落格＋CFILES 登记：C 侧 %s 播种 谋杀3+厌魅6+诅咒6 行（目录 -.xml 完整名 %s）；"
-              "B 侧无同族罪块刑罚文件按需播种；sync_mousha.py/sync_yanmei.py CFILES 登记 %s"
-              % (ke, c_rel, c_full, ke),
+    commit_if("%s%s 种子落格＋CFILES 登记：C 侧 %s 播种 谋杀3+厌魅6+诅咒6 行%s；"
+              "B 侧无同族罪块刑罚文件按需播种；sync_mousha.py/sync_yanmei.py CFILES 登记 %s%s"
+              % (ke, subj_tag, c_rel,
+                 "（主体表路由）" if ch["subj"] else "（目录 -.xml 完整名 %s）" % c_full, ke,
+                 "（{客体: 表题} 字典形）" if ch["subj"] else ""),
               seed_paths + list(b_touched))
 
     # 3) 同步（plan → apply → verify ×2）
@@ -572,10 +652,40 @@ def main():
             m = re.search(r"(src/.+\.xml)$", line.strip())
             if m:
                 changed.add(m.group(1))
-    commit_if("%s 同步落盘（add_mousha_beiyu 编排 sync_mousha/sync_yanmei plan→apply→verify 全过）："
-              "B/C 投影按基准全量重算补 %s 行，其余客体零改动（verify 断言非目标行==HEAD）" % (ke, ke),
+    commit_if("%s%s 同步落盘（add_mousha_beiyu 编排 sync_mousha/sync_yanmei plan→apply→verify 全过）："
+              "B/C 投影按基准全量重算补 %s 行，其余客体零改动（verify 断言非目标行==HEAD）" % (ke, subj_tag, ke),
               sorted(changed))
-    print("==== %s 一键落地完成 ====" % ke)
+
+
+def main():
+    args = [a for a in sys.argv[1:]]
+    dry = "--dry" in args
+    args = [a for a in args if a != "--dry"]
+    if len(args) != 1 or not args[0]:
+        print(__doc__)
+        raise SystemExit(2)
+    ke = args[0]
+    sp = split_of(ke)
+    if sp:
+        print("参数为拆分链名，剥标记按基名执行: %s → %s" % (ke, sp[1]))
+        ke = sp[1]
+    cl = config_list()
+    cindex(cl, ke)  # 序位检查前置（含拆分链剥标记）
+    if ke not in CMAP:
+        fail("客体不在本脚本 CMAP（5-尊卑相犯 落点未登记）: " + ke)
+    c_rel, c_full = CMAP[ke]
+    c_path = os.path.join(CTAB, c_rel)
+    if not os.path.exists(full(c_path)):
+        fail("C 落点文件不存在（新建须用户显式授权）: " + c_path)
+
+    chains = derive_all(ke)
+    print("---- 拆链 %d 条：%s" % (len(chains), " / ".join(ch["ke"] for ch in chains)))
+    for ch in chains:
+        run_chain(ch, ke, c_rel, c_full, cl, dry)
+    if dry and len(chains) > 1:
+        print("（多链 dry 注：后链预览位基于磁盘现态，未计前链未落盘行；实跑逐链串行落格自动接排）")
+    print("==== %s 一键落地完成（%s，共 %d 链）====" %
+          (ke, "dry 预览" if dry else "落盘", len(chains)))
 
 
 if __name__ == "__main__":
