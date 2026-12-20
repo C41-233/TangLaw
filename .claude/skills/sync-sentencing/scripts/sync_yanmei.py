@@ -93,6 +93,7 @@ CFILES = OrderedDict([
     ("2-亲属/5-小功/2-小功卑幼/1-兄弟之孙（女）.xml", ["兄弟之孙"]),
     ("2-亲属/6-缌麻/2-缌麻卑幼/1-外孙（女）.xml", ["外孙"]),
     ("2-亲属/4-大功/2-大功卑幼/2-大功弟妹/1-从父弟妹.xml", ["从父弟妹"]),
+    ("2-亲属/5-小功/2-小功卑幼/2-从父兄弟之子（女）.xml", ["从父兄弟之子"]),
 ])
 CFILES = OrderedDict((os.path.join(CTAB, k).replace(os.sep, "/"), v) for k, v in CFILES.items())
 
