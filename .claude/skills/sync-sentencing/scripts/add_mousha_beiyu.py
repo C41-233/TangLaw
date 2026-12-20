@@ -310,9 +310,18 @@ def run_sync(name, args):
 
 
 # ---------- 拆链派生 ----------
+def _derive_side(ch, sfx, gu):
+    """谋杀三档单侧派生（sfx="" 非刃侧 / "_y" 用刃侧），逐级程序化验算。"""
+    ch["zhi_si" + sfx] = gu
+    ch["zhi_shang" + sfx] = step_down(gu, 1)
+    ch["yu_mou" + sfx] = step_down(gu, 2)
+    return ch
+
+
 def derive_all(ke):
     """殴杀量刑表锚点 → 拆链清单。多主体行拆 （主体谋杀）客体 链（用户裁 2026-12-20）；
-    减等逐链程序化验算；任一链刃差 → 集中 FAIL（两处表形待用户裁定）。"""
+    减等逐链程序化验算。刃差链拆 非刃/（用刃）双侧派生；厌魅/诅咒 一律循非刃侧
+    （用户既裁不区分用刃）。刃差表形裁齐前不放行（闸门清单见 fail 内，逐项收缩）。"""
     L = read(OU_SHA)
     bl = blocks(L)
     assert len(bl) == 1, "殴杀量刑表应单表"
@@ -332,36 +341,49 @@ def derive_all(ke):
             subj = r[1][:-len(tail)]
             assert subj, "主体为空: " + r[1]
             name = "（%s谋杀）%s" % (subj, ke)
-        chains.append({"ke": name, "subj": subj,
-                       "fw": pen(gu_sha(r[2])), "ry": pen(gu_sha(r[3]))})
-    for ch in chains:
+        ch = {"ke": name, "subj": subj, "fw": pen(gu_sha(r[2])), "ry": pen(gu_sha(r[3]))}
+        _derive_side(ch, "", ch["fw"])
         if ch["fw"] != ch["ry"]:
-            continue  # 刃差链不派生，集中报闸门
-        ch["zhi_si"] = ch["fw"]
-        ch["zhi_shang"] = step_down(ch["zhi_si"], 1)
-        ch["yu_mou"] = step_down(ch["zhi_si"], 2)
-        ch["k_sha"] = step_down(ch["yu_mou"], 2)        # 意图杀人 = 谋杀预谋 −2
+            _derive_side(ch, "_y", ch["ry"])
+        else:
+            ch.update(zhi_si_y=ch["zhi_si"], zhi_shang_y=ch["zhi_shang"], yu_mou_y=ch["yu_mou"])
+        ch["k_sha"] = step_down(ch["yu_mou"], 2)        # 意图杀人 = 谋杀预谋 −2（非刃参照）
         ch["k_shang"] = step_down(ch["zhi_shang"], 2)   # 意图杀人致伤 = 谋杀致伤 −2
         ch["kb_sha"] = step_down(ch["k_sha"], 2)        # 意图致人疾苦 = 再 −2
         ch["kb_shang"] = step_down(ch["k_shang"], 2)    # 意图致人疾苦致伤 = 再 −2
+        chains.append(ch)
     for ch in chains:
         tag = "锚点 %s［主体 %s］" % (ch["ke"], ch["subj"]) if ch["subj"] else "锚点 %s" % ke
         if ch["fw"] != ch["ry"]:
-            print("刃差链 %s：非刃故杀=%s，用刃故杀=%s" % (ch["ke"], ch["fw"], ch["ry"]))
-            continue
-        print("%s：非刃故杀=%s（用刃故杀=%s 同值，无刃差）" % (tag, ch["fw"], ch["ry"]))
-        for name, v in (("谋杀预谋", ch["yu_mou"]), ("谋杀致伤", ch["zhi_shang"]), ("谋杀死刑", ch["zhi_si"]),
-                        ("厌魅/诅咒 意图杀人", ch["k_sha"]), ("意图杀人致伤", ch["k_shang"]),
-                        ("意图杀人致死", ch["zhi_si"]), ("意图致人疾苦", ch["kb_sha"]),
-                        ("意图致人疾苦致伤", ch["kb_shang"]), ("意图致人疾苦致死", ch["zhi_si"])):
-            print("  %-18s %s" % (name, v))
+            print("%s：刃差——非刃故杀=%s，用刃故杀=%s（厌魅/诅咒 循非刃侧）" % (tag, ch["fw"], ch["ry"]))
+            for name, v, vy in (("谋杀预谋", ch["yu_mou"], ch["yu_mou_y"]),
+                                ("谋杀致伤", ch["zhi_shang"], ch["zhi_shang_y"]),
+                                ("谋杀死刑", ch["zhi_si"], ch["zhi_si_y"]),
+                                ("厌魅/诅咒 意图杀人", ch["k_sha"], None),
+                                ("意图杀人致伤", ch["k_shang"], None),
+                                ("意图杀人致死", ch["zhi_si"], None),
+                                ("意图致人疾苦", ch["kb_sha"], None),
+                                ("意图致人疾苦致伤", ch["kb_shang"], None),
+                                ("意图致人疾苦致死", ch["zhi_si"], None)):
+                if vy is None:
+                    print("  %-18s %s" % (name, v))
+                else:
+                    print("  %-18s %s／（用刃）%s" % (name, v, vy))
+        else:
+            print("%s：非刃故杀=%s（用刃故杀=%s 同值，无刃差）" % (tag, ch["fw"], ch["ry"]))
+            for name, v in (("谋杀预谋", ch["yu_mou"]), ("谋杀致伤", ch["zhi_shang"]), ("谋杀死刑", ch["zhi_si"]),
+                            ("厌魅/诅咒 意图杀人", ch["k_sha"]), ("意图杀人致伤", ch["k_shang"]),
+                            ("意图杀人致死", ch["zhi_si"]), ("意图致人疾苦", ch["kb_sha"]),
+                            ("意图致人疾苦致伤", ch["kb_shang"]), ("意图致人疾苦致死", ch["zhi_si"])):
+                print("  %-18s %s" % (name, v))
     bad = [ch for ch in chains if ch["fw"] != ch["ry"]]
     if bad:
-        fail("存在刃差链（非刃故杀≠用刃故杀），按规则须拆双链，但两处表形待用户裁定：\n"
-             + "\n".join("  · %s：非刃故杀=%s，用刃故杀=%s" % (ch["ke"], ch["fw"], ch["ry"]) for ch in bad)
-             + "\n  ① 256-谋杀 上表「（用刃）」三列列形（分块置尾 / 逐档并置）\n"
-             "  ② 谋杀量刑表刃差表形（现模板仅无刃差形）\n"
-             "裁定后扩展本脚本再执行。")
+        fail("刃差链表形未裁齐，暂不放行（已裁 ① 256-谋杀 上表＝不扩列、单格换行写（用刃），"
+             "格形 非刃裸值\\n刃值（用刃），2026-12-20）——仍待裁：\n"
+             "  ② 256-谋杀 下表明细行序（（用刃）情节行的排法）\n"
+             "  ③ 谋杀量刑表刃差表形\n"
+             "  ④ 4-量刑表 B 段（用刃）情节折形\n"
+             "逐项裁定后逐项放行。受此闸：%s" % "、".join(ch["ke"] for ch in bad))
     return chains
 
 
@@ -399,6 +421,7 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
     """单链落地管线（基准→量刑表→播种→登记→同步）；dry=True 只推导与预览。"""
     ke = ch["ke"]
     yu, shang, si = ch["yu_mou"], ch["zhi_shang"], ch["zhi_si"]
+    yu_y, shang_y, si_y = ch["yu_mou_y"], ch["zhi_shang_y"], ch["zhi_si_y"]
     k_sha, k_shang, kb_sha, kb_shang = ch["k_sha"], ch["k_shang"], ch["kb_sha"], ch["kb_shang"]
     lx_path = lx_path_of(ch, base)
     lx_exists = os.path.exists(full(lx_path))
@@ -406,7 +429,10 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
     subj_tag = "（拆分链，主体 %s）" % ch["subj"] if ch["subj"] else ""
 
     # ---- 值行（无条件构造；new 用于写基准，播种复用） ----
-    up_vals = [ke, yu, shang, si]
+    # 上表格（已裁 ①）：无刃差单值；刃差 单格换行 非刃裸值\n刃值（用刃）
+    def ucell(v, vy):
+        return v if v == vy else SEP.join([v, vy + "（用刃）"])
+    up_vals = [ke, ucell(yu, yu_y), ucell(shang, shang_y), ucell(si, si_y)]
     dn_vals = [[ke, q, v, "不睦", "253.1"] for q, v in zip(MOU_STAGES, [yu, shang, si])]
     mx_vals_ym = [ke, k_sha, k_shang, si, kb_sha, kb_shang, si, "×"]
     mx_vals_zz = list(mx_vals_ym)
