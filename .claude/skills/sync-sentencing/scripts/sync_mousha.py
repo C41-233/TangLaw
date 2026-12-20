@@ -5,8 +5,9 @@
 客体|情节|法定刑|十恶|法条；2026-12-18 用户定为谋杀基准）为基准，重写两处投影的
 谋杀块（其余行零改动）：
 
-- B `src/附录/4-量刑表`：段形 `客体（情节）`（情节 预谋/致伤/致死 一律显式——
-  2026-12-18 用户定不裸写）；同刑罚文件内 同客体+同十恶+同法条 并为一行
+- B `src/附录/4-量刑表`：段形 `客体（情节）`（情节 一律显式——2026-12-18 用户定不裸写；
+  （用刃）X 折入段括为复合形 用刃X，2026-12-20 用户裁④，循 2026-12-14 折叠标签复合形裁）；
+  同刑罚文件内 同客体+同十恶+同法条 并为一行
   （格内字面 `\\n` 分行、段序＝基准行序；现基准无同键对＝逐行一条）；块内行序＝
   基准行序；刑罚文件按 法定刑（去「皆」前缀）按文件名自动定位。落盘保形幂等：
   格值全同→原行字节保留／行数相同只换值→槽位替换／行数变化→块按规范形重建。
@@ -131,6 +132,18 @@ def pen(s):
     return s[1:] if s.startswith("皆") else s
 
 
+def fold_q(q):
+    """基准情节 → B 段折形：（用刃）X → 用刃X（2026-12-20 用户裁④ 复合折形去内层括，
+    循 2026-12-14「折叠标签一律复合形、双括形废除」）；其余原样。"""
+    m = re.fullmatch("（用刃）(.+)", q)
+    return ("用刃" + m.group(1)) if m else q
+
+
+def unfold_q(s):
+    """B 段折形 → 基准情节：用刃X → （用刃）X（与 fold_q 可逆；基准无裸 用刃X 情节）。"""
+    return ("（用刃）" + s[2:]) if s.startswith("用刃") else s
+
+
 def dw(s):
     return sum(1 if ch == "×" else (2 if ord(ch) > 0x7F else 1) for ch in s)
 
@@ -240,7 +253,7 @@ def b_plan(rows):
             continue
         groups = OrderedDict()
         for k, q, x, e, f in rs:
-            groups.setdefault((k, e, f), []).append(k + "（" + q + "）")
+            groups.setdefault((k, e, f), []).append(k + "（" + fold_q(q) + "）")
         new = [TAB.join([ZUI, SEP.join(v), k[1], k[2]]) for k, v in groups.items()]
         L = read(p)
         idx = [i for i, l in enumerate(L) if is_zm(l)]
@@ -458,7 +471,7 @@ def verify():
             for sgm in c[1].split(SEP):
                 m = re.fullmatch("(.+)（(.+)）", sgm)
                 assert m, "段形违例: " + sgm
-                key = (m.group(1), m.group(2))
+                key = (m.group(1), unfold_q(m.group(2)))
                 assert key in need, "段不在基准: " + sgm
                 x, e, f = need[key]
                 assert pen(x) == d["pen"], "段落错刑罚文件: " + sgm + " @" + d["pen"]

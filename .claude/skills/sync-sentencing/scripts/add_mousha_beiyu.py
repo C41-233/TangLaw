@@ -198,6 +198,21 @@ def pen(s):
     return s[1:] if s.startswith("皆") else s
 
 
+def fold_q(q):
+    """（用刃）X → 用刃X（已裁 ④ B 段复合折形去内层括，2026-12-20）；其余原样。"""
+    m = re.fullmatch("（用刃）(.+)", q)
+    return ("用刃" + m.group(1)) if m else q
+
+
+def mou_stages_full(ch):
+    """谋杀全档 (情节, 值)：无刃差 3 档；刃差 6 档逐档交排（已裁 ②，2026-12-20）。"""
+    if ch["fw"] == ch["ry"]:
+        return [("预谋", ch["yu_mou"]), ("致伤", ch["zhi_shang"]), ("致死", ch["zhi_si"])]
+    return [("预谋", ch["yu_mou"]), ("（用刃）预谋", ch["yu_mou_y"]),
+            ("致伤", ch["zhi_shang"]), ("（用刃）致伤", ch["zhi_shang_y"]),
+            ("致死", ch["zhi_si"]), ("（用刃）致死", ch["zhi_si_y"])]
+
+
 def step_down(v, n):
     assert v in IDX, "刑罚词不在二十等阶梯: " + v
     i = IDX[v] - n
@@ -376,13 +391,6 @@ def derive_all(ke):
                             ("意图杀人致死", ch["zhi_si"]), ("意图致人疾苦", ch["kb_sha"]),
                             ("意图致人疾苦致伤", ch["kb_shang"]), ("意图致人疾苦致死", ch["zhi_si"])):
                 print("  %-18s %s" % (name, v))
-    bad = [ch for ch in chains if ch["fw"] != ch["ry"]]
-    if bad:
-        fail("刃差链表形未裁齐，暂不放行（已裁 ① 上表不扩列单格换行（用刃）、② 下表明细逐档交排 "
-             "预谋→（用刃）预谋→致伤→（用刃）致伤→致死→（用刃）致死、③ 谋杀量刑表单表 6 行逐档交排"
-             "（从犯规则按档类照旧），2026-12-20）——仍待裁：\n"
-             "  ④ 4-量刑表 B 段（用刃）情节折形\n"
-             "逐项裁定后逐项放行。受此闸：%s" % "、".join(ch["ke"] for ch in bad))
     return chains
 
 
@@ -519,7 +527,7 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
         print("[CFILES 登记] sync_mousha.py / sync_yanmei.py ←", c_rel)
         bm = bfile_map()
         seed_specs = []
-        for zui, stages in (("谋杀", [(q, v) for q, v in zip(MOU_STAGES, [yu, shang, si])]),
+        for zui, stages in (("谋杀", mou_stages_full(ch)),
                             ("厌魅", [("意图杀人", k_sha), ("意图杀人致伤", k_shang),
                                       ("意图杀人致死", si), ("意图致人疾苦", kb_sha),
                                       ("意图致人疾苦致伤", kb_shang), ("意图致人疾苦致死", si)]),
@@ -631,7 +639,7 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
 
     bm = bfile_map()
     seed_specs = []
-    for zui, stages in (("谋杀", [(q, v, "不睦", "253.1") for q, v in zip(MOU_STAGES, [yu, shang, si])]),
+    for zui, stages in (("谋杀", [(q, v, "不睦", "253.1") for q, v in mou_stages_full(ch)]),
                         ("厌魅", [("意图杀人", k_sha, "不道\\n不睦", "264"),
                                   ("意图杀人致伤", k_shang, "不道\\n不睦", "264"),
                                   ("意图杀人致死", si, "不道\\n不睦", "264"),
@@ -658,7 +666,7 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
             continue
         rows = OrderedDict()
         for q, e, f in items:
-            rows.setdefault((e, f), []).append("%s（%s）" % (ke, q))
+            rows.setdefault((e, f), []).append("%s（%s）" % (ke, fold_q(q)))
         newrows = [TAB.join([zui, SEP.join(segs), e, f]) for (e, f), segs in rows.items()]
         az, pos = {"谋杀": ("厌魅", "before"), "厌魅": ("诅咒", "before"),
                    "诅咒": ("厌魅", "after")}[zui]
