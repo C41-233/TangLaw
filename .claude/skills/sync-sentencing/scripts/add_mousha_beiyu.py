@@ -608,19 +608,25 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
             later = [i for i in data if cells(L[i]) and cells(L[i])[0] in LATER_BLOCKS]
             assert later, "C 5列表无后继罪行块可定位: " + c_path
             tg = col_targets(data_rows, 5)
-            rows = ([flow_mkline(v, tg) for v in dn_vals] + [""]
-                    + [flow_mkline(v, tg) for v in dt_vals_ym] + [""]
-                    + [flow_mkline(v, tg) for v in dt_vals_zz] + [""])
+            c_dn = [["谋杀"] + v[1:] for v in dn_vals]   # C 行 col0=罪行（非客体名）
+            c_ym = [["厌魅"] + v[1:] for v in dt_vals_ym]
+            c_zz = [["诅咒"] + v[1:] for v in dt_vals_zz]
+            rows = ([flow_mkline(v, tg) for v in c_dn] + [""]
+                    + [flow_mkline(v, tg) for v in c_ym] + [""]
+                    + [flow_mkline(v, tg) for v in c_zz] + [""])
             write(c_path, splice(L, [(later[0], rows)]))
             seed_paths.append(c_path)
             print("C 播种（5列%s插于后继块前）"
                   % ("主体表「%s」" % table_title(L[a0]) if ch["subj"] else "首表"), c_path)
         elif n == 4 and not ch["subj"]:
+            c_dn = [["谋杀"] + v[1:] for v in dn_vals]
+            c_ym = [["厌魅"] + v[1:] for v in dt_vals_ym]
+            c_zz = [["诅咒"] + v[1:] for v in dt_vals_zz]
             blk = (['<x-table title="尊长对%s的犯罪">' % c_full,
                     "罪行\t*\t法定刑\t十恶\t法条"]
-                   + [TAB.join(v) for v in dn_vals] + [""]
-                   + [TAB.join(v) for v in dt_vals_ym] + [""]
-                   + [TAB.join(v) for v in dt_vals_zz]
+                   + [TAB.join(v) for v in c_dn] + [""]
+                   + [TAB.join(v) for v in c_ym] + [""]
+                   + [TAB.join(v) for v in c_zz]
                    + ["</x-table>", ""])
             write(c_path, splice(L, [(a0, blk)]))
             seed_paths.append(c_path)
@@ -706,25 +712,30 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
                  "（{客体: 表题} 字典形）" if ch["subj"] else ""),
               seed_paths + list(b_touched))
 
-    # 3) 同步（plan → apply → verify ×2）
-    out_m = run_sync("sync_mousha.py", ["plan"])
-    out_m += run_sync("sync_mousha.py", ["apply"])
-    run_sync("sync_mousha.py", ["verify"])
-    out_y = run_sync("sync_yanmei.py", ["plan"])
-    out_y += run_sync("sync_yanmei.py", ["apply"])
-    run_sync("sync_yanmei.py", ["verify"])
-
-    changed = set()
-    for out in (out_m, out_y):
+    # 3) 同步（plan → apply → verify ×2；谋杀落盘先提交再跑厌魅/诅咒——B/C 文件多罪块
+    #    共存，sync_yanmei apply 要求目标文件无未提交改动，2026-12-20 流二千里 先例同款）
+    def parse_changed(out):
+        changed = set()
         for line in out.splitlines():
             if "无改动" in line or "SKIP" in line or "→" not in line:
                 continue
             m = re.search(r"(src/.+\.xml)$", line.strip())
             if m:
                 changed.add(m.group(1))
-    commit_if("%s%s 同步落盘（add_mousha_beiyu 编排 sync_mousha/sync_yanmei plan→apply→verify 全过）："
+        return changed
+
+    out_m = run_sync("sync_mousha.py", ["plan"])
+    out_m += run_sync("sync_mousha.py", ["apply"])
+    run_sync("sync_mousha.py", ["verify"])
+    commit_if("%s%s 同步落盘·谋杀（add_mousha_beiyu 编排 sync_mousha plan→apply→verify 全过）："
               "B/C 投影按基准全量重算补 %s 行，其余客体零改动（verify 断言非目标行==HEAD）" % (ke, subj_tag, ke),
-              sorted(changed))
+              sorted(parse_changed(out_m)))
+    out_y = run_sync("sync_yanmei.py", ["plan"])
+    out_y += run_sync("sync_yanmei.py", ["apply"])
+    run_sync("sync_yanmei.py", ["verify"])
+    commit_if("%s%s 同步落盘·厌魅/诅咒（add_mousha_beiyu 编排 sync_yanmei plan→apply→verify 全过）："
+              "B/C 投影按基准全量重算补 %s 行，其余客体零改动（verify 断言非目标行==HEAD）" % (ke, subj_tag, ke),
+              sorted(parse_changed(out_y)))
 
 
 def main():
