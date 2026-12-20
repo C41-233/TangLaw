@@ -587,17 +587,22 @@ def d_hdr_form(hdr):
     return two, rest[-2] == "十恶"
 
 
-def d_desired(b, hdr):
+def d_desired(b, hdr, key):
+    """期望行（按组实际列形 key 输出——含别名形/两列形）：
+    单列形 col1=key（组既有 col1，含 历史别名/合体形）；两列形 殴式行 key=(裸客体,主体词形)、
+    非殴式行 key=族名 col2=*。"""
     two, evil = d_hdr_form(hdr)
     out = []
     for lab, val, ev, art in b.ft:
         row = []
         if two:
-            # 6+1 两列形：非殴式行 col1=族名 col2=*；殴式行 col1=裸客体 col2=主体词形
-            row.append(b.object if b.subject else b.d_col1)
-            row.append(b.d_col1 if b.subject else "*")
+            if b.subject:
+                col1, col2 = key
+            else:
+                col1, col2 = key, "*"
+            row += [col1, col2]
         else:
-            row.append(b.d_col1)
+            row.append(key)
         row.append(lab)
         row.append(val)
         if evil:
@@ -660,7 +665,7 @@ def d_plan(b):
     gnew = []
     for blk, key, idxs in groups:
         assert idxs == list(range(idxs[0], idxs[-1] + 1)), "D 该客体行不连续: %r" % (key,)
-        desired = d_desired(b, blk["hdr"])
+        desired = d_desired(b, blk["hdr"], key)
         old_rows = [cells(L[k]) for k in idxs]
         if len(old_rows) == len(desired) and all(row_eq(o, d) for o, d in zip(old_rows, desired)):
             continue
