@@ -32,7 +32,7 @@ add_mousha_beiyu.py —— 谋杀卑幼新客体一键落地（可复用脚本�
   5. 插入位＝config/客体优先级.txt 序（完美匹配→最长前缀匹配；拆分链剥
      （主体谋杀）标记随基名取序；未收录 FAIL）。
   6. C 侧 5-尊卑相犯 落 目录 -.xml（基名映射见 CMAP，未收录 FAIL）：
-     播种 谋杀3行＋厌魅6行＋诅咒6行——拆分链按主体路由到「主体对完整名的犯罪」
+     播种 谋杀N行（无刃差 3/刃差 6）＋厌魅6行＋诅咒6行——拆分链按主体路由到「主体对完整名的犯罪」
      标题表（循 子女-.xml 既有双主体表结构；表缺失/4 列旧形 → FAIL 人工定位）；
      非拆分链落首表（5 列头表插于首个后继罪行块（殴打等）前；4 列旧形→文件首表前
      插独立 x-table（自带 5 列头，循 92ebacc 形））。
@@ -78,6 +78,10 @@ HDR5 = ["客体", "情节", "法定刑", "十恶", "法条"]
 MOU_STAGES = ["预谋", "致伤", "致死"]
 LATER_BLOCKS = {"殴打", "过失杀伤", "詈骂", "告言", "诬告", "诈称",
                 "闻丧", "居丧", "供养有缺", "违犯教令"}
+# B 无三罪块刑罚文件的整组锚候选（按法条序取首个在文件中出现的罪行块，三罪组置于其前——
+# 循 2-徒二年半/1-杖一百 先例「置于 盗(270) 块前」＝本规则特例；全缺 → FAIL 人工定位）
+B_GROUP_ANCHORS = ["盗", "略（卖）人", "和诱（卖）人", "和同相卖人", "殴打",
+                   "过失杀伤", "詈骂", "告言", "诬告", "诈称"]
 
 MARK_RE = re.compile(r"^（(.+)谋杀）(.+)$")
 
@@ -294,6 +298,28 @@ def bfile_map():
             assert name not in out, "4-量刑表 刑罚文件名重复: " + name
             out[name] = p
     return out
+
+
+def b_anchor_at(L, zui):
+    """B 播种锚位 → (at, pos, note)。同族锚优先（谋杀置厌魅块前/厌魅置诅咒块前/
+    诅咒置厌魅块后）；厌魅无诅咒块时接谋杀块后；文件无任何同族块时整组置于
+    B_GROUP_ANCHORS 首个在文件中出现的罪行块前（法条序，循 2-徒二年半/1-杖一百
+    先例）；全缺 → (None, None, 人工定位提示）。dry 预检与实播种共用本函数。"""
+    az, pos = {"谋杀": ("厌魅", "before"), "厌魅": ("诅咒", "before"),
+               "诅咒": ("厌魅", "after")}[zui]
+    idxs = [i for i, l in enumerate(L) if cells(l) and cells(l)[0] == az]
+    if idxs:
+        at = idxs[0] if pos == "before" else idxs[-1] + 1
+        return at, pos, "锚 %s 块%s" % (az, "前" if pos == "before" else "后")
+    if zui == "厌魅":
+        m_idx = [i for i, l in enumerate(L) if cells(l) and cells(l)[0] == "谋杀"]
+        if m_idx:
+            return m_idx[-1] + 1, "after", "谋杀块后接排（文件无诅咒块）"
+    for name0 in B_GROUP_ANCHORS:
+        gid = [i for i, l in enumerate(L) if cells(l) and cells(l)[0] == name0]
+        if gid:
+            return gid[0], "before", "整组置于 %s 块前（文件无同族块）" % name0
+    return None, None, "无同族块亦无整组锚"
 
 
 def git_status(p):
@@ -523,7 +549,7 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
                 print("   ", show(l))
         Lc = read(c_path)
         ra, rb = route_table(Lc, ch, c_full, c_path)
-        print("[C 播种]", c_path, "「%s」表（谋杀3+厌魅6+诅咒6 行）" % table_title(Lc[ra]))
+        print("[C 播种]", c_path, "「%s」表（谋杀%d+厌魅6+诅咒6 行）" % (table_title(Lc[ra]), len(dn_vals)))
         print("[CFILES 登记] sync_mousha.py / sync_yanmei.py ←", c_rel)
         bm = bfile_map()
         seed_specs = []
@@ -542,13 +568,11 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
         for zui, p_, qs in seed_specs:
             bp = bm.get(p_)
             L = read(bp)
-            has = any(cells(l) and cells(l)[0] == zui for l in L)
-            az = {"谋杀": "厌魅", "厌魅": "诅咒", "诅咒": "厌魅"}[zui]
-            anch = any(cells(l) and cells(l)[0] == az for l in L)
-            if has:
+            if any(cells(l) and cells(l)[0] == zui for l in L):
                 continue
-            print("[B 播种将执行] %s @ %s（锚 %s 块%s）段=%s"
-                  % (zui, bp, az, "有" if anch else "缺失→将FAIL", "/".join(qs)))
+            at, pos, note = b_anchor_at(L, zui)
+            print("[B 播种将执行] %s @ %s（%s%s）段=%s"
+                  % (zui, bp, note, "→将FAIL" if at is None else "", "/".join(qs)))
         return
 
     # 1) 基准 + 谋杀量刑表
@@ -668,18 +692,16 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
         for q, e, f in items:
             rows.setdefault((e, f), []).append("%s（%s）" % (ke, fold_q(q)))
         newrows = [TAB.join([zui, SEP.join(segs), e, f]) for (e, f), segs in rows.items()]
-        az, pos = {"谋杀": ("厌魅", "before"), "厌魅": ("诅咒", "before"),
-                   "诅咒": ("厌魅", "after")}[zui]
-        idxs = [i for i, l in enumerate(L) if cells(l) and cells(l)[0] == az]
-        assert idxs, "B %s 无 %s 块可锚（插入位置需人工定）: %s" % (p_, az, bp)
-        at = idxs[0] if pos == "before" else idxs[-1] + 1
+        at, pos, note = b_anchor_at(L, zui)
+        assert at is not None, "B %s %s（插入位置需人工定）: %s" % (p_, note, bp)
         ins = (newrows + [""]) if pos == "before" else ([""] + newrows)
         write(bp, splice(L, [(at, ins)]))
         b_touched[bp] = 1
-        print("B 播种 [%s %s]" % (zui, p_), bp)
-    commit_if("%s%s 种子落格＋CFILES 登记：C 侧 %s 播种 谋杀3+厌魅6+诅咒6 行%s；"
-              "B 侧无同族罪块刑罚文件按需播种；sync_mousha.py/sync_yanmei.py CFILES 登记 %s%s"
-              % (ke, subj_tag, c_rel,
+        print("B 播种 [%s %s]（%s）" % (zui, p_, note), bp)
+    commit_if("%s%s 种子落格＋CFILES 登记：C 侧 %s 播种 谋杀%d+厌魅6+诅咒6 行%s；"
+              "B 侧无同族罪块刑罚文件按需播种（同族锚优先、无则整组置于首个后继罪行块前）；"
+              "sync_mousha.py/sync_yanmei.py CFILES 登记 %s%s"
+              % (ke, subj_tag, c_rel, len(dn_vals),
                  "（主体表路由）" if ch["subj"] else "（目录 -.xml 完整名 %s）" % c_full, ke,
                  "（{客体: 表题} 字典形）" if ch["subj"] else ""),
               seed_paths + list(b_touched))
