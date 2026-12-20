@@ -420,11 +420,43 @@ def derive_all(ke):
     return chains
 
 
-def lx_path_of(ch, base):
-    """谋杀量刑表 文件路径：拆分链拼接形（循 殴打量刑表（父母殴子） 先例），单主体直名。"""
-    if ch["subj"]:
-        return "%s/谋杀量刑表（%s谋杀%s）.xml" % (LX_DIR, ch["subj"], base)
-    return "%s/谋杀量刑表（%s）.xml" % (LX_DIR, ch["ke"])
+def lx_path_of(base):
+    """谋杀量刑表 文件路径：按基名一文件（二合一双表，用户裁 2026-12-20）。"""
+    return "%s/谋杀量刑表（%s）.xml" % (LX_DIR, base)
+
+
+LX_HEADER = "-\t主犯\t从犯\\n（重要作用）\t从犯\\n（次要作用）\t从犯\\n（没有实施）"
+
+
+def lx_rows(ch):
+    """单链表体行：无刃差 3 行；刃差 6 行逐档交排（已裁 ②③），从犯规则按档类
+    照旧（预谋/致伤 −1/−1同值/−2；致死 −1/−2/−3），逐行独立适用。"""
+    yu, shang, si = ch["yu_mou"], ch["zhi_shang"], ch["zhi_si"]
+    rows = [("预谋", yu, False), ("致伤", shang, False), ("致死", si, True)]
+    if ch["fw"] != ch["ry"]:
+        rows = [("预谋", yu, False), ("（用刃）预谋", ch["yu_mou_y"], False),
+                ("致伤", shang, False), ("（用刃）致伤", ch["zhi_shang_y"], False),
+                ("致死", si, True), ("（用刃）致死", ch["zhi_si_y"], True)]
+    out = []
+    for q, v, deadly in rows:
+        tail = (step_down(v, 1), step_down(v, 2), step_down(v, 3)) if deadly \
+            else (step_down(v, 1), step_down(v, 1), step_down(v, 2))
+        out.append("%s\t%s\t%s\t%s\t%s" % ((q, v) + tail))
+    return out
+
+
+def lx_file_lines(chains, base):
+    """谋杀量刑表（base）.xml 行集：二合一双表——每链一表（拆分链 title=主体谋杀基名
+    拼接形区分；单主体单表无 title，循模板旧形），表间空行、无尾换行。"""
+    out = []
+    for ch in chains:
+        out.append('<x-table title="%s谋杀%s">' % (ch["subj"], base) if ch["subj"]
+                   else "<x-table>")
+        out.append(LX_HEADER)
+        out.extend(lx_rows(ch))
+        out.append("</x-table>")
+        out.append("")
+    return out[:-1]
 
 
 def route_table(L, ch, c_full, c_path):
@@ -439,33 +471,12 @@ def route_table(L, ch, c_full, c_path):
     return hit[0]
 
 
-def lx_file_lines(ch):
-    """谋杀量刑表（X）行集：无刃差 3 行；刃差 6 行逐档交排（已裁 ③ 2026-12-20），
-    从犯规则按档类照旧（预谋/致伤 −1/−1同值/−2；致死 −1/−2/−3），逐行独立适用。"""
-    yu, shang, si = ch["yu_mou"], ch["zhi_shang"], ch["zhi_si"]
-    rows = [("预谋", yu, False), ("致伤", shang, False), ("致死", si, True)]
-    if ch["fw"] != ch["ry"]:
-        rows = [("预谋", yu, False), ("（用刃）预谋", ch["yu_mou_y"], False),
-                ("致伤", shang, False), ("（用刃）致伤", ch["zhi_shang_y"], False),
-                ("致死", si, True), ("（用刃）致死", ch["zhi_si_y"], True)]
-    out = ["<x-table>",
-           "-\t主犯\t从犯\\n（重要作用）\t从犯\\n（次要作用）\t从犯\\n（没有实施）"]
-    for q, v, deadly in rows:
-        tail = (step_down(v, 1), step_down(v, 2), step_down(v, 3)) if deadly \
-            else (step_down(v, 1), step_down(v, 1), step_down(v, 2))
-        out.append("%s\t%s\t%s\t%s\t%s" % ((q, v) + tail))
-    out.append("</x-table>")
-    return out
-
-
 def run_chain(ch, base, c_rel, c_full, cl, dry):
     """单链落地管线（基准→量刑表→播种→登记→同步）；dry=True 只推导与预览。"""
     ke = ch["ke"]
     yu, shang, si = ch["yu_mou"], ch["zhi_shang"], ch["zhi_si"]
     yu_y, shang_y, si_y = ch["yu_mou_y"], ch["zhi_shang_y"], ch["zhi_si_y"]
     k_sha, k_shang, kb_sha, kb_shang = ch["k_sha"], ch["k_shang"], ch["kb_sha"], ch["kb_shang"]
-    lx_path = lx_path_of(ch, base)
-    lx_exists = os.path.exists(full(lx_path))
     c_path = os.path.join(CTAB, c_rel)
     subj_tag = "（拆分链，主体 %s）" % ch["subj"] if ch["subj"] else ""
 
@@ -543,10 +554,6 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
                 print("  @行%d" % at)
                 for r in rws:
                     print("   +", show(r))
-        if new_mode and not lx_exists:
-            print("[新建]", lx_path)
-            for l in lx_file_lines(ch):
-                print("   ", show(l))
         Lc = read(c_path)
         ra, rb = route_table(Lc, ch, c_full, c_path)
         print("[C 播种]", c_path, "「%s」表（谋杀%d+厌魅6+诅咒6 行）" % (table_title(Lc[ra]), len(dn_vals)))
@@ -575,22 +582,18 @@ def run_chain(ch, base, c_rel, c_full, cl, dry):
                   % (zui, bp, note, "→将FAIL" if at is None else "", "/".join(qs)))
         return
 
-    # 1) 基准 + 谋杀量刑表
+    # 1) 基准（谋杀量刑表已按基名一文件在 main 统一新建，不随链）
     c1_paths = []
     if new_mode:
         for p, ins in edits:
             write(p, splice(read(p), ins))
             c1_paths.append(p)
-    if not lx_exists:
-        write(lx_path, lx_file_lines(ch))
-        c1_paths.append(lx_path)
-        print("新建", lx_path)
     commit_if("谋杀/厌魅/诅咒 基准补充客体 %s%s：锚点 殴杀量刑表 故杀 %s（用刃 %s，%s）；"
               "谋杀 预谋%s/致伤%s/致死%s（预谋−2/致伤−1/致死=故杀去皆，十恶均不睦，法条 253.1）；"
               "厌魅/诅咒 意图杀人%s/杀人致伤%s/杀人致死%s/疾苦%s/疾苦致伤%s/疾苦致死%s"
               "（意图杀人=谋杀−2、致伤=谋杀致伤−2、疾苦再−2、致死档不减等；为求爱媚 ×；"
               "意图杀人十恶 厌魅 不道\\n不睦/诅咒 不睦、疾苦 -）；插入位按 config/客体优先级；"
-              "谋杀量刑表按模板新建（从犯 预谋致伤 −1/−2 次要同值、致死 −1/−2/−3）；docs/ 不代入"
+              "谋杀量刑表（基名）另笔统一新建（二合一双表，从犯规则按档类照旧）；docs/ 不代入"
               % (ke, subj_tag, si, ch["ry"],
                  "同值无刃差" if ch["fw"] == ch["ry"] else "刃差拆参照",
                  yu, shang, si,
@@ -763,6 +766,22 @@ def main():
 
     chains = derive_all(ke)
     print("---- 拆链 %d 条：%s" % (len(chains), " / ".join(ch["ke"] for ch in chains)))
+    lx_path = lx_path_of(ke)
+    lx_exists = os.path.exists(full(lx_path))
+    if dry:
+        if not lx_exists:
+            print("[新建]", lx_path, "（%d 链二合一）" % len(chains))
+            for l in lx_file_lines(chains, ke):
+                print("   ", show(l))
+    else:
+        if not lx_exists:
+            write(lx_path, lx_file_lines(chains, ke))
+            print("新建", lx_path)
+            commit_if("谋杀量刑表（%s）新建（二合一双表：%s；无刃差 3 行/刃差 6 行逐档交排，"
+                      "从犯规则按档类照旧 预谋致伤 −1/−2 次要同值、致死 −1/−2/−3）；docs/ 不代入"
+                      % (ke, " ＋ ".join('<x-table title="%s谋杀%s">' % (ch["subj"], ke)
+                                        if ch["subj"] else "<x-table>" for ch in chains)),
+                      [lx_path])
     for ch in chains:
         run_chain(ch, ke, c_rel, c_full, cl, dry)
     if dry and len(chains) > 1:
