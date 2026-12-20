@@ -1,6 +1,6 @@
 ---
 name: xtable-tool
-description: 《唐律疏议》项目 x-table 表格通用工具——格式规范、HTML table 转写、整表/分组对齐、畸形校验四职能合一。当用户要求"转写为x-table"、"table转x-table"、"x-table格式"、"转换表格格式"、"改写成x-table"、"对齐"、"表格对齐"、"排整齐"、"对表格进行对齐"、"检查表格"、"表格校验"、"表格是否畸形"、"校验x-table"、"检查列数"，或在 src 目录下添加/修改 x-table 时使用此技能；任何 x-table 或 4-量刑表 编辑后应主动运行 scripts/check_xtable.py 校验，防止列错位缺陷流入 generator（曾发生多行并一行时值全丢、只剩裸行名的缺陷）。对齐＝直接运行 scripts/align_xtable_full.py --write（整表对齐＝列宽取数据行最大显示宽〔CJK/全角 2、× 1、ASCII 1〕、空格补齐、列间单 Tab）。
+description: 《唐律疏议》项目 x-table 表格通用工具——格式规范、HTML table 转写、表格对齐、畸形校验四职能合一。当用户要求"转写为x-table"、"table转x-table"、"x-table格式"、"转换表格格式"、"改写成x-table"、"对齐"、"表格对齐"、"排整齐"、"对表格进行对齐"、"检查表格"、"表格校验"、"表格是否畸形"、"校验x-table"、"检查列数"，或在 src 目录下添加/修改 x-table 时使用此技能；任何 x-table 或 4-量刑表 编辑后应主动运行 scripts/check_xtable.py 校验，防止列错位缺陷流入 generator（曾发生多行并一行时值全丢、只剩裸行名的缺陷）。对齐＝直接运行 scripts/align_xtable_full.py --write（整表对齐＝列宽取数据行最大显示宽〔CJK/全角 2、× 1、ASCII 1〕、空格补齐、列间单 Tab）。
 ---
 
 # xtable-tool：x-table 表格通用工具
@@ -198,8 +198,5 @@ python .claude/skills/xtable-tool/scripts/check_xtable.py [路径...] [--only <�
 
 - **`scripts/check_xtable.py`** — x-table / 4-量刑表 结构畸形只读检查（规则见上「校验」节；含报告级对齐校验）。
   - 用法：`python scripts/check_xtable.py [路径...] [--only <子串>]`；退出码 0=无畸形、1=有畸形、2=参数/路径错误。
-- **`scripts/align_xtable.py`** — 对 x-table 源码做"组内列宽对齐"：连续同首罪行多行组，组内每列**空格补齐到该列最大宽度**、列间一个 Tab、末列（法条）不补尾；单行组/空行/非 x-table 文本原样。默认 dry-run 打印 diff，`--write` 才写回；`--only <子串>` 过滤；保留原换行（CRLF/LF）与末尾换行。
-  - 用法：`python scripts/align_xtable.py [--write] [--only <子串>] <路径/目录 ...>`
-  - 对齐规则见上文「对齐与排版」。
 - **`scripts/align_xtable_full.py`** — x-table 表格对齐**统一算法**（2026-12-20 用户定稿，见上文「对齐与排版 → 对齐规则」）：相邻同首列分组；组内任一数据格字符数>10 的超长组各自独立对齐，其余组整体一致对齐；空行原样保留；空格补齐、列间单 Tab、末列不补尾；写回前断言单元格内容未变、各对齐单元列起点一致。默认 dry-run 打印 diff，`--write` 才写回；`--only <子串>` 过滤；保留原换行（CRLF/LF）与末尾换行。
   - 用法：`python scripts/align_xtable_full.py [--write] [--only <子串>] <路径/目录 ...>`
