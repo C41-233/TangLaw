@@ -14,8 +14,9 @@ Tab 计 4 格。
 - 两路整体对齐：未超宽行剔除后重新取列宽（仅由未超宽行决定）整体对齐；全部
   超宽行作为一组整体对齐（列宽仅由超宽行集决定，同样空格补齐、列间单 Tab、
   末列不补尾）。
-- 表头对齐未超宽行几何列起点（表头超宽按自身宽补齐防粘连；未超宽行为空时表
-  头按自身宽）；表头不参与超宽判定。
+- 表头对齐未超宽行几何列起点（表头超宽按自身宽补齐防粘连）；表头不参与超宽
+  判定。**若全部行超宽（不存在不超宽行），第一步结果即最终对齐——表头随第一
+  步几何一并参与对齐。**
 - 空行原样保留（用户主动分行）；同文件多张 <x-table> 逐块独立。
 - 补齐用空格（勿靠补 Tab，空 token 跳制表位会错位）；列间一个 Tab；末列不补尾。
 - 写回前断言：单元格 token 前后完全一致；未超宽各行与超宽各行（两路各自几何
@@ -78,9 +79,9 @@ def expected_lines(header, rows_seq):
     if keep:
         colw = col_widths(keep, ncol)
         hw = [max(colw[c], disp_width(header[c])) for c in range(ncol)]
-    else:  # 全部超宽：表头按自身宽
+    else:  # 全部超宽：第一步结果即最终对齐，表头随第一步几何一并参与对齐
         colw = None
-        hw = [disp_width(header[c]) for c in range(ncol)]
+        hw = [max(colw_all[c], disp_width(header[c])) for c in range(ncol)]
     lines = [render_row(header, hw)]
     for r, o in zip(rows_seq, overs):
         lines.append(render_row(r, colw_x if o else colw))

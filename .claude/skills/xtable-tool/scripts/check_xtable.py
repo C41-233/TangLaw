@@ -51,7 +51,8 @@ def expected_aligned_lines(header, rows_seq):
     """按统一对齐算法 v4（2026-12-20 用户定稿，与 align_xtable_full.py 一致）生成期望行：
     第一步全体数据行取列宽模拟渲染，模拟行显示宽度>100（Tab 计 4）的行=超宽行退出；
     未超宽行剔除后重取列宽整体对齐，全部超宽行作为一组整体对齐（列宽仅由超宽行集决定）；
-    表头对齐未超宽行几何列起点（超宽按自身宽防粘连）、不参与超宽判定。"""
+    表头对齐未超宽行几何列起点（超宽按自身宽防粘连）、不参与超宽判定；
+    全部行超宽时第一步结果即最终对齐，表头随第一步几何一并参与对齐。"""
     ncol = len(header)
     colw_all = [max(disp_width(r[c]) for r in rows_seq) for c in range(ncol)]
     overs = [row_line_width(r, colw_all) > THRESHOLD for r in rows_seq]
@@ -61,9 +62,9 @@ def expected_aligned_lines(header, rows_seq):
     if keep:
         colw = [max(disp_width(r[c]) for r in keep) for c in range(ncol)]
         hw = [max(colw[c], disp_width(header[c])) for c in range(ncol)]
-    else:  # 全部超宽：表头按自身宽
+    else:  # 全部超宽：第一步结果即最终对齐，表头随第一步几何一并参与对齐
         colw = None
-        hw = [disp_width(header[c]) for c in range(ncol)]
+        hw = [max(colw_all[c], disp_width(header[c])) for c in range(ncol)]
     lines = ["\t".join(
         (header[c] + " " * (hw[c] - disp_width(header[c]))) if c < ncol - 1 else header[-1]
         for c in range(ncol))]
