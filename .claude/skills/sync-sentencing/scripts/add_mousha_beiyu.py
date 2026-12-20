@@ -285,7 +285,7 @@ def cindex(cl, k):
     parts = k.split("、")
     if len(parts) > 1 and all(p in pos for p in parts):
         return min(pos[p] for p in parts)
-    fail("客体不在 config/客体优先级.txt（无精确/组合匹配，拆分链亦未随基名命中）: " + k)
+    fail("客体无法精确/组合匹配 config/客体优先级.txt（须用户裁决：补录 config 或示下落位后重跑）: " + k)
 
 
 def insert_rel(rows, ke, cl, two_lead=False):
