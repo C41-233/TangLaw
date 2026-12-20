@@ -317,7 +317,16 @@ def b_reconcile_file(b, p, lines, groups):
             if out_segs:
                 r["action"] = ["殴打", SEP.join(out_segs), r["c"][2], r["c"][3]]
             else:
-                r["action"] = "del"
+                # 本族段占满整行：若 groups 存在同法条、未落实且段集恰为本行原段集的键，
+                # 即整行仅十恶键变化 → 直接槽位替换（不拆删行+插行；唯一行场景无锚会 FAIL）
+                swap = next((k for k, v in groups.items()
+                             if k not in placed and k[1] == r["c"][3] and v == r["segs"]), None)
+                if swap is not None:
+                    r["action"] = ["殴打", SEP.join(r["segs"]),
+                                   (swap[0] if swap[0] is not None else r["c"][2]), r["c"][3]]
+                    placed.add(swap)
+                else:
+                    r["action"] = "del"
     # pass 2：尚未落实的期望键 → 并入同键客体行，或按锚行新建
     inserts = OrderedDict()
     for key, segs_new in groups.items():
