@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """sync_lveren.py —— 略人 全链路同步（sync-sentencing 可复用脚本）
 
 以罪刑表 `src/附录/3-罪刑表/7-贼盗律/292-拐卖人/1-略人.xml` 的**合并单表**
