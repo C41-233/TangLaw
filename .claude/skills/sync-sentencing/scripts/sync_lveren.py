@@ -301,17 +301,16 @@ def b_expected(zui, rows):
     """刑罚名 -> 期望 B 行（4 格）。2026-12-21 用户裁：刑罚表/尊卑表 必须以基准表
     逐行一致（不多不少、每行逐字一致，仅允许括号方式不同）——情形词形一律
     客体（目的）（状态）全状态显式（既遂/已售 亦不省略），目的不脱、同值不并档，
-    与基准行 1:1；裸 部曲→凡人之部曲；组内序＝目的rank→状态rank→客体rank。
+    与基准行 1:1；裸 部曲→凡人之部曲；组内序＝客体rank→基准行现序〔2026-12-21
+    用户裁「先客体顺序 后基准表顺序」；原 目的→状态→客体 历史组序作废〕。
     「皆」不入 B 值列（刑罚文件＝刑名本身），按剥皆刑名映射文件。"""
-    cfg = CRIMES[zui]
-    srank = {s: i for i, s in enumerate(cfg["states"])}
     groups = OrderedDict()
-    for k, mudi, state, xing, fatiao, raw in rows:
+    for idx, (k, mudi, state, xing, fatiao, raw) in enumerate(rows):
         bare = xing[1:] if xing.startswith("皆") else xing  # 「皆」不入 B 值列（刑罚文件＝刑名本身），按剥皆刑名映射文件
         obj = B_OBJ_FORM.get(k, k)
         pre_m = re.match(r"^（[^（）]+）", raw)  # 罪前缀（卖人基准（略卖）/（和诱卖）），随行保留置首
         shie = (pre_m.group(0) if pre_m else "") + "%s（%s）（%s）" % (obj, mudi, state)
-        key = (MUDI_RANK[mudi], srank[state], OBJ_RANK[k])
+        key = (OBJ_RANK[k], idx)
         groups.setdefault(bare, []).append((key, [zui, shie, "-", fatiao]))
     out = OrderedDict()
     for xing in sorted(groups, key=lambda x: LADDER.index(x)):
