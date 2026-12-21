@@ -12,8 +12,9 @@
   〔用户再强调〕）：情节列＝（略卖）/（和诱卖）消歧前缀＋目的（状态）〔用户指定词形
   「（略卖）为奴婢（既遂）」〕，前缀随行保留——C 情节列逐字镜像含前缀，B 情形列＝
   前缀＋客体（目的）（状态）＝（略卖）凡人（为奴婢）（既遂）式、罪行列＝卖人；
-  插入锚 B=b_after（略人 组后，该锚各刑罚文件均在〔略卖 与 略人 刑罚域同〕）、
-  C=c_next（和诱人 块前＝略人 之后，与 B 同位），删合称组后终序＝略人→卖人→和诱人→和同相卖人。
+  插入锚 B=b_after（和诱人 组后）、C=c_next（和同相卖人 块前）——两锚同位＝和诱人 之后；
+  族序按基准表文件序＝略人→和诱人→卖人→和同相卖人（`reorder` 动作强制，
+  2026-12-21 用户裁「这4个罪本身的顺序 按照 基准表的顺序」）。
 `purge` 动作（2026-12-21 用户令）：略卖/和诱卖 严名行落地后，删除历史合称行
 略（卖）人/和诱（卖）人（B）与 略（卖）/和诱（卖）（C）——被 略人/和诱人/略卖/和诱卖
 四严名行取代；整块删除并清一侧相邻空行，断言全树零残留。
@@ -97,11 +98,13 @@ CRIMES = OrderedDict([
         base=os.path.join(BDIR, "3-卖人.xml").replace(os.sep, "/"),
         old_b=None, old_c=None,
         states=["既遂", "未遂", "致伤", "致死"],
-        b_after="略人",   # 插 略人 组之后（B 层锚；略卖 与 略人 刑罚域同、该锚各刑罚文件均存在）
-        c_next="和诱人",  # 插 和诱人 块之前（C 层锚；与 B 同位＝略人 之后）
-        b_next="和诱（卖）人",
+        b_after="和诱人",   # 族序按基准表文件序：插 和诱人 组之后（略人→和诱人→卖人→和同相卖人）
+        c_next="和同相卖人",  # 插 和同相卖人 块之前＝和诱人 之后（与 B 同位）
+        b_next="和同相卖人",
     )),
 ])
+FAMILY_ORDER = [z for z in sorted(CRIMES, key=lambda z: os.path.basename(CRIMES[z]["base"]))]
+# 族序＝基准表文件序（1-略人→2-和诱人→3-卖人→4-和同相卖人；2026-12-21 用户裁「这4个罪本身的顺序 按照 基准表的顺序」，reorder 动作强制）
 ALL_TOK = list(dict.fromkeys(
     list(CRIMES) + [t for c in CRIMES.values()
                     for t in (c.get("old_b"), c.get("old_c"), c.get("c_rename")) if t]))
@@ -639,6 +642,16 @@ def verify(sel):
                   "；".join("%s %d 行" % (bl["title"], bl["n"]) for bl in blocks))
     lb = leftovers(list(data), {z: (d["bp"], d["cp"]) for z, d in data.items()})
     assert not lb, "存在未纳入目标的罪组行: %r" % lb
+    bad = []
+    for root in (BTAB, CTAB):
+        for dirpath, _d, files in os.walk(os.path.join(ROOT, root)):
+            for fn in files:
+                if fn.endswith(".xml"):
+                    p = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
+                    seq = [r[0] for r in _family_runs(peek(p))]
+                    if seq and seq != [z for z in FAMILY_ORDER if z in seq]:
+                        bad.append(p + ": " + " ".join(seq))
+    assert not bad, "四罪组序偏离基准表序: %r" % bad
     n_rows = sum(len(d["rows"]) for d in data.values())
     nbf = len(set(sum([list(d["bp"]) for d in data.values()], [])))
     ncf = len(set(sum([list(d["cp"]) for d in data.values()], [])))
@@ -710,6 +723,58 @@ def purge():
     print("PURGE DONE：%d 文件、%d 合称行删除（略（卖）人/和诱（卖）人/略（卖）/和诱（卖））；全树零残留" % (nfile, nrow))
 
 
+# ---------- 族间序（2026-12-21 用户裁：四罪本身的顺序按照基准表文件序） ----------
+def _family_runs(L):
+    """行列表内四罪块（连续行段）-> [[罪, [行号...]], ...]（按出现序）。"""
+    runs = []
+    for i, l in enumerate(L):
+        c = cells(l)
+        if c and c[0] in FAMILY_ORDER:
+            if runs and runs[-1][0] == c[0] and runs[-1][1][-1] == i - 1:
+                runs[-1][1].append(i)
+            else:
+                runs.append([c[0], [i]])
+    return runs
+
+
+def reorder():
+    toks = set(FAMILY_ORDER)
+    hits = []
+    for root in (BTAB, CTAB):
+        for dirpath, _d, files in os.walk(os.path.join(ROOT, root)):
+            for fn in files:
+                if fn.endswith(".xml"):
+                    p = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
+                    runs = _family_runs(peek(p))
+                    if len(runs) >= 2:
+                        hits.append((p, [r[0] for r in runs]))
+    n = 0
+    for p, seq in hits:
+        want = [z for z in FAMILY_ORDER if z in seq]
+        if seq == want:
+            continue
+        assert git_status(p) == b"", "目标文件有未提交改动: " + p
+        L = read(p)
+        runs = _family_runs(L)
+        s, e = runs[0][1][0], runs[-1][1][-1]
+        for i in range(s, e + 1):
+            c = cells(L[i])
+            assert not c or c[0] in toks, "跨组间隔非空行，需人工: %s :: %s" % (p, show(L[i]))
+        blocks = OrderedDict()
+        for g, idxs in runs:
+            blocks.setdefault(g, []).extend(L[i] for i in idxs if s <= i <= e)
+        ns = []
+        for z in want:
+            if ns:
+                ns.append("")
+            ns.extend(blocks[z])
+        L = L[:s] + ns + L[e + 1:]
+        write(p, L)
+        n += 1
+        print("REORDER", p, " ".join(seq), "→", " ".join(want))
+    print("REORDER DONE：%d 文件重排（族序＝%s，按基准表文件序）" % (n, "→".join(FAMILY_ORDER)))
+
+
 def main():
     argv = sys.argv[1:]
     cmd = argv[0] if argv else ""
@@ -727,6 +792,8 @@ def main():
         verify(sel)
     elif cmd == "purge":
         purge()
+    elif cmd == "reorder":
+        reorder()
     else:
         print(__doc__)
         raise SystemExit(2)
