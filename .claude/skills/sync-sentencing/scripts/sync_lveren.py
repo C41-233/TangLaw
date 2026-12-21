@@ -5,8 +5,9 @@
 情节列＝目的（状态）复合词形）为基准：
 - 略人  ← `1-略人.xml`（2026-12-21 用户定为略人基准）
 - 和诱人 ← `2-和诱人.xml`（2026-12-21 用户定为和诱人基准）
-- 和同相卖人 ← `4-和同相卖人.xml`（2026-12-21 合并 f048ae02；状态词＝已售/未售，
-  源表律文「皆」前缀已于合并剥除）
+- 和同相卖人 ← `4-和同相卖人.xml`（2026-12-21 合并 f048ae02；状态词＝已售/未售；
+  律文「皆」系刑罚组成部分〔2026-12-21 用户裁「皆是刑罚的一部分，必须加回」〕，
+  基准 36 格带「皆」，合并时曾误剥已恢复）
 略人／和诱人：在 B/C **单独新增** 严名行（2026-12-21 用户两裁）：罪行严格写作
 「略人」／「和诱人」（B/C 同名）；既有 略（卖）/略（卖）人、和诱（卖）/和诱（卖）人
 行＝历史合称词形（略人＋略卖人、和诱人＋和诱卖人），**零触碰**（脚本仅断言==HEAD），
@@ -14,7 +15,8 @@
 和同相卖人：无合称词形。B 侧既有行已为严名「和同相卖人」（28 行/7 刑罚文件，缺 8 行
 ＋杖一百 文件「期亲之部曲（为部曲）（未售）」旧行系历史错位），按基准全量补齐与纠位；
 C 侧既有「和同相卖」（旧惯例去「人」，非合称、值面同基准）＝**同罪旧形，就地改名**为
-「和同相卖人」并随基准归一（剥「皆」），与合称零触碰机制不同。
+「和同相卖人」并随基准归一（「皆」随基准保留），与合称零触碰机制不同。
+「皆」存于基准与 C 镜像；B 刑罚文件值列＝刑名本身无「皆」位，按剥皆刑名映射文件。
 
 - B `src/附录/4-量刑表`：情形词形＝首状态省略标注〔略人/和诱人＝既遂、和同相卖人＝已售〕
   ／次状态显式后缀〔未遂/未售〕／其余脱目的〔致伤|致死，仅略人有伤死档；多目的同值
@@ -93,7 +95,7 @@ LADDER = ["笞一十", "笞二十", "笞三十", "笞四十", "笞五十",
           "杖六十", "杖七十", "杖八十", "杖九十", "杖一百",
           "徒一年", "徒一年半", "徒二年", "徒二年半", "徒三年",
           "流二千里", "流二千五百里", "流三千里", "绞", "斩"]
-PEN_OK = set(LADDER)          # 三罪基准均为纯刑名（和同相卖人 源表「皆」已剥）
+PEN_OK = set(LADDER)          # 刑名阶梯；和同相卖人 基准带律文「皆」前缀（2026-12-21 用户裁「皆是刑罚的一部分」），校验/B 文件映射均剥皆取纯刑名
 FATIAO_OK = {"292", "292.1", "292.2", "292.3"}
 # 292＝略人；292.1＝和诱 凡人行（2026-12-21 用户改定）；292.2＝和同相卖 凡人行；292.3＝诸罪 部曲系行
 # 基准出现过的法条；新增须人工确认后登记
@@ -244,7 +246,8 @@ def baseline(zui, cfg):
         mm = re.fullmatch("(%s)（(%s)）" % ("|".join(MUDIS), states_re), c[1])
         assert mm, "情节词形异常（应 目的（状态））: " + c[1]
         assert c[0] in OBJ_RANK, "未知客体: " + c[0]
-        assert c[2] in PEN_OK, "法定刑词外: " + c[2]
+        bare_x = c[2][1:] if c[2].startswith("皆") else c[2]  # 「皆」＝刑罚组成部分（和同相卖人），校验/映射剥皆取纯刑名
+        assert bare_x in PEN_OK, "法定刑词外: " + c[2]
         assert c[3] in FATIAO_OK, "法条词外（须人工登记 FATIAO_OK）: " + c[3]
         rows.append([c[0], mm.group(1), mm.group(2), c[2], c[3]])
     assert rows, "基准无数据行: " + cfg["base"]
@@ -283,6 +286,7 @@ def b_expected(zui, rows):
     st0, st1 = cfg["states"][:2]
     groups = OrderedDict()
     for k, mudi, state, xing, fatiao in rows:
+        bare = xing[1:] if xing.startswith("皆") else xing  # 「皆」不入 B 值列（刑罚文件＝刑名本身），按剥皆刑名映射文件
         obj = B_OBJ_FORM.get(k, k)
         if state == st0:
             shie = "%s（%s）" % (obj, mudi)
@@ -291,7 +295,7 @@ def b_expected(zui, rows):
         else:  # 致伤/致死：脱目的（多目的同值并一行）
             shie = "%s（%s）" % (obj, state)
         key = (MUDI_RANK[mudi], srank[state], OBJ_RANK[k])
-        groups.setdefault(xing, []).append((key, [zui, shie, "-", fatiao]))
+        groups.setdefault(bare, []).append((key, [zui, shie, "-", fatiao]))
     out = OrderedDict()
     for xing in sorted(groups, key=lambda x: LADDER.index(x)):
         items = sorted(groups[xing], key=lambda t: t[0])
