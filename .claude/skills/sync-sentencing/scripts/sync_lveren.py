@@ -277,35 +277,23 @@ def discover_bfiles():
 
 # ---------- 目标推导 ----------
 def b_expected(zui, rows):
-    """刑罚名 -> 期望 B 行（4 格）。情形词形：首状态省略标注（既遂/已售）／次状态显式
-    后缀（未遂/未售）／其余脱目的（致伤/致死；多目的同值并一行）；裸 部曲→凡人之部曲；
-    组内序＝目的rank→状态rank（各罪 states 序）→客体rank（伤死并行的多源行
-    取最小源键排序，值全同并一行）。"""
+    """刑罚名 -> 期望 B 行（4 格）。2026-12-21 用户裁：刑罚表/尊卑表 必须以基准表
+    逐行一致（不多不少、每行逐字一致，仅允许括号方式不同）——情形词形一律
+    客体（目的）（状态）全状态显式（既遂/已售 亦不省略），目的不脱、同值不并档，
+    与基准行 1:1；裸 部曲→凡人之部曲；组内序＝目的rank→状态rank→客体rank。
+    「皆」不入 B 值列（刑罚文件＝刑名本身），按剥皆刑名映射文件。"""
     cfg = CRIMES[zui]
     srank = {s: i for i, s in enumerate(cfg["states"])}
-    st0, st1 = cfg["states"][:2]
     groups = OrderedDict()
     for k, mudi, state, xing, fatiao in rows:
         bare = xing[1:] if xing.startswith("皆") else xing  # 「皆」不入 B 值列（刑罚文件＝刑名本身），按剥皆刑名映射文件
         obj = B_OBJ_FORM.get(k, k)
-        if state == st0:
-            shie = "%s（%s）" % (obj, mudi)
-        elif state == st1:
-            shie = "%s（%s）（%s）" % (obj, mudi, state)
-        else:  # 致伤/致死：脱目的（多目的同值并一行）
-            shie = "%s（%s）" % (obj, state)
+        shie = "%s（%s）（%s）" % (obj, mudi, state)
         key = (MUDI_RANK[mudi], srank[state], OBJ_RANK[k])
         groups.setdefault(bare, []).append((key, [zui, shie, "-", fatiao]))
     out = OrderedDict()
     for xing in sorted(groups, key=lambda x: LADDER.index(x)):
-        items = sorted(groups[xing], key=lambda t: t[0])
-        seen, vals = set(), []
-        for _, v in items:
-            t = tuple(v)
-            if t not in seen:
-                seen.add(t)
-                vals.append(v)
-        out[xing] = vals
+        out[xing] = [v for _, v in sorted(groups[xing], key=lambda t: t[0])]
     return out
 
 
