@@ -5,21 +5,27 @@
 情节列＝目的（状态）复合词形）为基准：
 - 略人  ← `1-略人.xml`（2026-12-21 用户定为略人基准）
 - 和诱人 ← `2-和诱人.xml`（2026-12-21 用户定为和诱人基准）
-在 B/C **单独新增** 各罪严名行（2026-12-21 用户两裁，和诱人同款）：罪行严格写作
+- 和同相卖人 ← `4-和同相卖人.xml`（2026-12-21 合并 f048ae02；状态词＝已售/未售，
+  源表律文「皆」前缀已于合并剥除）
+略人／和诱人：在 B/C **单独新增** 严名行（2026-12-21 用户两裁）：罪行严格写作
 「略人」／「和诱人」（B/C 同名）；既有 略（卖）/略（卖）人、和诱（卖）/和诱（卖）人
 行＝历史合称词形（略人＋略卖人、和诱人＋和诱卖人），**零触碰**（脚本仅断言==HEAD），
 略卖／和诱卖后续另行处理、不入本脚本。
+和同相卖人：无合称词形。B 侧既有行已为严名「和同相卖人」（28 行/7 刑罚文件，缺 8 行
+＋杖一百 文件「期亲之部曲（为部曲）（未售）」旧行系历史错位），按基准全量补齐与纠位；
+C 侧既有「和同相卖」（旧惯例去「人」，非合称、值面同基准）＝**同罪旧形，就地改名**为
+「和同相卖人」并随基准归一（剥「皆」），与合称零触碰机制不同。
 
-- B `src/附录/4-量刑表`：情形词形＝客体（目的）〔既遂省略标注〕／客体（目的）（未遂）／
-  客体（致伤|致死）〔伤死档脱目的、多目的同值并一行；仅略人有伤死档〕；裸 部曲→
-  凡人之部曲；十恶恒 -；组内行序＝目的rank（为奴婢→为部曲→为妻妾子孙）→状态rank
-  （既遂→未遂→致伤→致死）→客体rank（凡人→部曲→缌麻→小功→大功→期亲）〔现态
-  略（卖）人/和诱（卖）人 全部组实证归纳；2026-12-21 勘误：状态先于客体〕。
-  插入位＝既有合称组之后（无则插下一罪组〔略人→和诱（卖）人、和诱人→和同相卖人〕
-  之前，再无 SKIP 待人工定位）。
-- C `src/附录/5-尊卑相犯`：其余列逐行镜像基准（情节含（既遂）逐字保留）；列数随该表
-  表头（4 列无十恶／5 列十恶＝-）。插入位＝既有合称块之后（无则按法条序插下一罪组
-  之前，如 1-凡人.xml 插 诅咒(264) 与 殴打(302) 之间；组末则追加）。
+- B `src/附录/4-量刑表`：情形词形＝首状态省略标注〔略人/和诱人＝既遂、和同相卖人＝已售〕
+  ／次状态显式后缀〔未遂/未售〕／其余脱目的〔致伤|致死，仅略人有伤死档；多目的同值
+  并一行〕；裸 部曲→凡人之部曲；十恶恒 -；组内行序＝目的rank（为奴婢→为部曲→
+  为妻妾子孙）→状态rank（各罪 states 序）→客体rank（凡人→部曲→缌麻→小功→大功→
+  期亲）〔现态全部组实证归纳；2026-12-21 勘误：状态先于客体〕。
+  插入位＝既有组之后/就地修复（略人→和诱（卖）人、和诱人→和同相卖人 为兜底锚）；
+  和同相卖人 兜底锚＝殴打（杖九十/杖八十 无既有组时插 殴打 组之前）。
+- C `src/附录/5-尊卑相犯`：其余列逐行镜像基准（情节含（既遂）/（已售）逐字保留）；列数
+  随该表表头（4 列无十恶／5 列十恶＝-）。插入位＝既有合称块之后（无则按法条序插下一
+  罪组之前，如 1-凡人.xml 略人 插 诅咒(264) 与 殴打(302) 之间；组末则追加）。
 - 落点 CFILES＝1-凡人.xml「对凡人的犯罪」＋ 3-良贱/3-部曲（部曲妻、客女）/
   2-他人部曲（部曲妻、客女） 下 5 文件（部曲→「良人对他人部曲的犯罪」表、其余单表
   「对X的犯罪」）。落盘保形幂等：值面全同→原行字节保留；同行数只换值→槽位替换；
@@ -27,10 +33,10 @@
   align 强改）。
 
 用法（仓库根执行）：
-  python .claude/skills/sync-sentencing/scripts/sync_lveren.py plan [--zui 略人|和诱人]
-  python .claude/skills/sync-sentencing/scripts/sync_lveren.py apply [--zui 略人|和诱人]
-  python .claude/skills/sync-sentencing/scripts/sync_lveren.py verify [--zui 略人|和诱人]
-缺省两罪依次处理，任一罪 FAIL 则退出码 1。基准变更（改值/加行）后重跑 plan→apply→verify。
+  python .claude/skills/sync-sentencing/scripts/sync_lveren.py plan [--zui 略人|和诱人|和同相卖人]
+  python .claude/skills/sync-sentencing/scripts/sync_lveren.py apply [--zui 略人|和诱人|和同相卖人]
+  python .claude/skills/sync-sentencing/scripts/sync_lveren.py verify [--zui 略人|和诱人|和同相卖人]
+缺省三罪依次处理，任一罪 FAIL 则退出码 1。基准变更（改值/加行）后重跑 plan→apply→verify。
 """
 import os
 import re
@@ -49,8 +55,9 @@ BDIR = "src/附录/3-罪刑表/7-贼盗律/292-拐卖人"
 BTAB = "src/附录/4-量刑表"
 CTAB = "src/附录/5-尊卑相犯"
 
-# 双罪配置：zui=严名（B/C 罪行列）；base=基准文件；old_b/old_c=历史合称词形（零触碰）；
-# states=基准情节状态域；b_next=B 层兜底锚（无合称组时插该罪组之前）
+# 三罪配置：zui=严名（B/C 罪行列）；base=基准文件；old_b/old_c=历史合称词形（零触碰，
+# 无则 None）；c_rename=C 侧同罪旧词形（就地改名归一，非零触碰）；states=基准情节
+# 状态域（首＝省略标注态、次＝显式后缀态）；b_next=B 层兜底锚（无既有组时插该罪组之前）
 CRIMES = OrderedDict([
     ("略人", dict(
         base=os.path.join(BDIR, "1-略人.xml").replace(os.sep, "/"),
@@ -64,23 +71,32 @@ CRIMES = OrderedDict([
         states=["既遂", "未遂"],
         b_next="和同相卖人",
     )),
+    ("和同相卖人", dict(
+        base=os.path.join(BDIR, "4-和同相卖人.xml").replace(os.sep, "/"),
+        old_b=None, old_c=None,
+        c_rename="和同相卖",  # C 侧旧去「人」词形＝同罪旧形，就地改名（2026-12-21）
+        states=["已售", "未售"],
+        b_next="殴打",
+    )),
 ])
 ALL_TOK = list(dict.fromkeys(
-    list(CRIMES) + [t for c in CRIMES.values() for t in (c["old_b"], c["old_c"])]))
+    list(CRIMES) + [t for c in CRIMES.values()
+                    for t in (c.get("old_b"), c.get("old_c"), c.get("c_rename")) if t]))
 
 BASE_HDR = ["客体", "情节", "法定刑", "法条"]
 MUDIS = ["为奴婢", "为部曲", "为妻妾子孙"]
 VICTIMS = ["凡人", "部曲", "缌麻亲之部曲", "小功亲之部曲", "大功亲之部曲", "期亲之部曲"]
 MUDI_RANK = {m: i for i, m in enumerate(MUDIS)}
 OBJ_RANK = {v: i for i, v in enumerate(VICTIMS)}
-STATE_RANK = {s: i for i, s in enumerate(["既遂", "未遂", "致伤", "致死"])}
 B_OBJ_FORM = {"部曲": "凡人之部曲"}  # 基准裸 部曲 → B 既有投影词形；其余原样
 LADDER = ["笞一十", "笞二十", "笞三十", "笞四十", "笞五十",
           "杖六十", "杖七十", "杖八十", "杖九十", "杖一百",
           "徒一年", "徒一年半", "徒二年", "徒二年半", "徒三年",
           "流二千里", "流二千五百里", "流三千里", "绞", "斩"]
-PEN_OK = set(LADDER)          # 略人/和诱人律文无「皆」
-FATIAO_OK = {"292", "292.1", "292.3"}  # 基准出现过的法条；新增须人工确认后登记（292.1＝2026-12-21 用户改 和诱人 凡人 行基准法条）
+PEN_OK = set(LADDER)          # 三罪基准均为纯刑名（和同相卖人 源表「皆」已剥）
+FATIAO_OK = {"292", "292.1", "292.2", "292.3"}
+# 292＝略人；292.1＝和诱 凡人行（2026-12-21 用户改定）；292.2＝和同相卖 凡人行；292.3＝诸罪 部曲系行
+# 基准出现过的法条；新增须人工确认后登记
 
 # C 落点（镜像文件）：基准客体 -> (相对 CTAB 路径, 表 title)——两罪共用
 CFILES = OrderedDict([
@@ -258,19 +274,23 @@ def discover_bfiles():
 
 # ---------- 目标推导 ----------
 def b_expected(zui, rows):
-    """刑罚名 -> 期望 B 行（4 格）。情形词形：既遂省略标注／未遂显式／伤死脱目的；
-    裸 部曲→凡人之部曲；组内序＝目的rank→状态rank→客体rank（伤死并行的多源行
+    """刑罚名 -> 期望 B 行（4 格）。情形词形：首状态省略标注（既遂/已售）／次状态显式
+    后缀（未遂/未售）／其余脱目的（致伤/致死；多目的同值并一行）；裸 部曲→凡人之部曲；
+    组内序＝目的rank→状态rank（各罪 states 序）→客体rank（伤死并行的多源行
     取最小源键排序，值全同并一行）。"""
+    cfg = CRIMES[zui]
+    srank = {s: i for i, s in enumerate(cfg["states"])}
+    st0, st1 = cfg["states"][:2]
     groups = OrderedDict()
     for k, mudi, state, xing, fatiao in rows:
         obj = B_OBJ_FORM.get(k, k)
-        if state == "既遂":
+        if state == st0:
             shie = "%s（%s）" % (obj, mudi)
-        elif state == "未遂":
-            shie = "%s（%s）（未遂）" % (obj, mudi)
+        elif state == st1:
+            shie = "%s（%s）（%s）" % (obj, mudi, state)
         else:  # 致伤/致死：脱目的（多目的同值并一行）
             shie = "%s（%s）" % (obj, state)
-        key = (MUDI_RANK[mudi], STATE_RANK[state], OBJ_RANK[k])
+        key = (MUDI_RANK[mudi], srank[state], OBJ_RANK[k])
         groups.setdefault(xing, []).append((key, [zui, shie, "-", fatiao]))
     out = OrderedDict()
     for xing in sorted(groups, key=lambda x: LADDER.index(x)):
@@ -304,7 +324,8 @@ def b_plan(zui, cfg, rows):
             skips.append("B 无刑罚文件「%s」，%d 行 SKIP" % (name, len(tgt)))
             continue
         L = read(p)
-        old_idx = [i for i, l in enumerate(L) if col0(l) == cfg["old_b"]]
+        ob = cfg.get("old_b")
+        old_idx = [i for i, l in enumerate(L) if ob and col0(l) == ob]
         idx = [i for i, l in enumerate(L) if col0(l) == zui]
         if idx:
             assert idx == list(range(idx[0], idx[0] + len(idx))), zui + " 行不连续 " + p
@@ -355,8 +376,11 @@ def c_plan(zui, cfg, rows):
             continue
         body_rows = [L[i] for i in range(a + 2, b) if cells(L[i])]
         target = col_targets(body_rows, len(tgt[0]))
-        idx = [i for i in range(a + 2, b) if col0(L[i]) == zui]
-        old_idx = [i for i in range(a + 2, b) if col0(L[i]) == cfg["old_c"]]
+        rn = cfg.get("c_rename")
+        idx = [i for i in range(a + 2, b)
+               if col0(L[i]) == zui or (rn and col0(L[i]) == rn)]
+        oc = cfg.get("old_c")
+        old_idx = [i for i in range(a + 2, b) if oc and col0(L[i]) == oc]
         if idx:
             assert idx == list(range(idx[0], idx[0] + len(idx))), zui + " 行不连续 " + p
             old = [L[i] for i in idx]
@@ -370,7 +394,7 @@ def c_plan(zui, cfg, rows):
                        for j in range(len(tgt))]
             plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "repair", "idx": idx, "new": new, "n": len(tgt)})
         elif old_idx:
-            assert old_idx == list(range(old_idx[0], old_idx[0] + len(old_idx))), cfg["old_c"] + " 行不连续 " + p
+            assert old_idx == list(range(old_idx[0], old_idx[0] + len(old_idx))), (oc or "?") + " 行不连续 " + p
             pos = old_idx[-1] + 1
             ins = [flow_mkline(v, target) for v in tgt]
             block = [""] + ins if pos < len(L) and not cells(L[pos]) else [""] + ins + [""]
@@ -410,7 +434,7 @@ def leftovers(selected, plans):
     out = []
     for zui in selected:
         cfg = CRIMES[zui]
-        toks = {zui, cfg["old_b"], cfg["old_c"]}
+        toks = {t for t in (zui, cfg.get("old_b"), cfg.get("old_c"), cfg.get("c_rename")) if t}
         for root, tag in ((BTAB, "B"), (CTAB, "C")):
             for dirpath, _d, files in os.walk(os.path.join(ROOT, root)):
                 for fn in files:
@@ -446,8 +470,10 @@ def plan(sel):
     data = run_crimes(sel)
     for zui, d in data.items():
         cfg = d["cfg"]
-        print("══ 罪「%s」 基准 %s 单表：%d 行 / %d 客体（罪行严格写作「%s」；%s/%s 零触碰）" %
-              (zui, cfg["base"], len(d["rows"]), len(set(r[0] for r in d["rows"])), zui, cfg["old_b"], cfg["old_c"]))
+        ob, oc, rn = cfg.get("old_b"), cfg.get("old_c"), cfg.get("c_rename")
+        note = "%s/%s 零触碰" % (ob, oc) if ob else "无合称词形；C 旧形「%s」就地改名" % (rn or "无")
+        print("══ 罪「%s」 基准 %s 单表：%d 行 / %d 客体（罪行严格写作「%s」；%s）" %
+              (zui, cfg["base"], len(d["rows"]), len(set(r[0] for r in d["rows"])), zui, note))
         for s in d["skips"]:
             print("SKIP", s)
         for p, blocks in d["bp"].items():
@@ -542,28 +568,45 @@ def verify(sel):
                 assert cur == bl["new"], "B 块落后于基准（先 apply）: " + p
                 assert L[bl["idx"][0] - 1] == "" and L[bl["idx"][-1] + 1] == "", "%s 组空行分隔缺失 " % zui + p
                 nb += len(cur)
-            gold_old = [l for l in H if col0(l) == cfg["old_b"]]
-            now_old = [l for l in L if col0(l) == cfg["old_b"]]
-            assert now_old == gold_old, "%s 行被改（应零触碰）: %s @ %s" % (cfg["old_b"], zui, p)
+            ob = cfg.get("old_b")
+            if ob:
+                gold_old = [l for l in H if col0(l) == ob]
+                now_old = [l for l in L if col0(l) == ob]
+                assert now_old == gold_old, "%s 行被改（应零触碰）: %s @ %s" % (ob, zui, p)
+                note = "（%s %d 行零触碰）" % (ob, len(now_old))
+            else:
+                note = "（无合称词形）"
             keep = [l for l in L if not crime_tok(l) and cells(l)]
             keep_h = [l for l in H if not crime_tok(l) and cells(l)]
             assert keep == keep_h, "非目标行被改 " + p
-            print("B OK", p, sum(bl["n"] for bl in blocks), "行（%s %d 行零触碰）" % (cfg["old_b"], len(now_old)))
+            print("B OK", p, sum(bl["n"] for bl in blocks), "行" + note)
         for p, blocks in d["cp"].items():
             L, H = read(p), head(p)
             for bl in blocks:
                 assert bl["kind"] == "repair", "C %s 应为修复态（先 apply）" % p
                 cur = [L[i] for i in bl["idx"]]
                 assert cur == bl["new"], "C 块落后于基准（先 apply）: " + p
-                assert L[bl["idx"][0] - 1] == "" and L[bl["idx"][-1] + 1] == "", "%s 块空行分隔缺失 " % zui + p
+                assert L[bl["idx"][0] - 1] == "", "%s 块前空行缺失 " % zui + p
+                j = bl["idx"][-1] + 1
+                nxt = L[j] if j < len(L) else ""
+                assert nxt == "" or nxt.startswith("</x-table"), \
+                    "%s 块后空行/表尾缺失 " % zui + p  # 表尾块可直接贴 </x-table>（既有惯例）
                 nc += len(cur)
-            gold_old = [l for l in H if col0(l) == cfg["old_c"]]
-            now_old = [l for l in L if col0(l) == cfg["old_c"]]
-            assert now_old == gold_old, "%s 行被改（应零触碰）: %s @ %s" % (cfg["old_c"], zui, p)
+            oc, rn = cfg.get("old_c"), cfg.get("c_rename")
+            if oc:
+                gold_old = [l for l in H if col0(l) == oc]
+                now_old = [l for l in L if col0(l) == oc]
+                assert now_old == gold_old, "%s 行被改（应零触碰）: %s @ %s" % (oc, zui, p)
+                note = "（%s %d 行零触碰）" % (oc, len(now_old))
+            else:
+                note = "（无合称词形）"
+            if rn:
+                assert not [l for l in L if col0(l) == rn], \
+                    "C 旧形「%s」未全部改名（应零残留）: %s" % (rn, p)
             keep = [l for l in L if not crime_tok(l) and cells(l)]
             keep_h = [l for l in H if not crime_tok(l) and cells(l)]
             assert keep == keep_h, "非目标行被改 " + p
-            print("C OK", p, "（%s %d 行零触碰）" % (cfg["old_c"], len(now_old)),
+            print("C OK", p, note,
                   "；".join("%s %d 行" % (bl["title"], bl["n"]) for bl in blocks))
     lb = leftovers(list(data), {z: (d["bp"], d["cp"]) for z, d in data.items()})
     assert not lb, "存在未纳入目标的罪组行: %r" % lb
@@ -580,7 +623,7 @@ def main():
     sel = None
     if "--zui" in argv:
         i = argv.index("--zui")
-        assert i + 1 < len(argv), "--zui 需要罪名参数（略人|和诱人）"
+        assert i + 1 < len(argv), "--zui 需要罪名参数（略人|和诱人|和同相卖人）"
         sel = [argv[i + 1]]
         assert sel[0] in CRIMES, "--zui 未登记罪: " + sel[0]
     if cmd == "plan":
