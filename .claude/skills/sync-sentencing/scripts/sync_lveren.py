@@ -102,7 +102,7 @@ ALL_TOK = list(dict.fromkeys(
 
 BASE_HDR = ["客体", "情节", "法定刑", "法条"]
 MUDIS = ["为奴婢", "为部曲", "为妻妾子孙"]
-VICTIMS = ["凡人", "部曲", "缌麻亲之部曲", "小功亲之部曲", "大功亲之部曲", "期亲之部曲"]
+VICTIMS = ["凡人", "部曲", "缌麻亲之部曲", "小功亲之部曲", "大功亲之部曲", "期亲之部曲", "子之妻"]  # 子之妻＝2026-12-22 逐客体补充首批（末位追加；用户裁本次客体＝子之妻，非合并词形 子孙之妻）
 MUDI_RANK = {m: i for i, m in enumerate(MUDIS)}
 OBJ_RANK = {v: i for i, v in enumerate(VICTIMS)}
 B_OBJ_FORM = {"部曲": "凡人之部曲"}  # 基准裸 部曲 → B 既有投影词形；其余原样
@@ -111,8 +111,8 @@ LADDER = ["笞一十", "笞二十", "笞三十", "笞四十", "笞五十",
           "徒一年", "徒一年半", "徒二年", "徒二年半", "徒三年",
           "流二千里", "流二千五百里", "流三千里", "绞", "斩"]
 PEN_OK = set(LADDER)          # 刑名阶梯；和同相卖人 基准带律文「皆」前缀（2026-12-21 用户裁「皆是刑罚的一部分」），校验/B 文件映射均剥皆取纯刑名
-FATIAO_OK = {"292", "292.1", "292.2", "292.3"}
-# 292＝略人＋卖人（略卖）行；292.1＝和诱人＋卖人（和诱卖）凡人行（2026-12-21 用户改定）；292.2＝卖人（和同相卖）凡人行；292.3＝诸罪 部曲系行
+FATIAO_OK = {"292", "292.1", "292.2", "292.3", "294"}
+# 292＝略人＋卖人（略卖）行；292.1＝和诱人＋卖人（和诱卖）凡人行（2026-12-21 用户改定）；292.2＝卖人（和同相卖）凡人行；292.3＝诸罪 部曲系行；294＝卖人 子之妻（略卖）（和卖）行（2026-12-22 用户裁）
 # 基准出现过的法条；新增须人工确认后登记
 
 # C 落点（镜像文件）：基准客体 -> (相对 CTAB 路径, 表 title)——两罪共用
@@ -123,6 +123,8 @@ CFILES = OrderedDict([
     ("小功亲之部曲", ("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/2-小功亲之部曲（部曲妻、客女）.xml", "对小功亲之部曲的犯罪")),
     ("大功亲之部曲", ("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/3-大功亲之部曲（部曲妻、客女）.xml", "对大功亲之部曲的犯罪")),
     ("期亲之部曲", ("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/4-期亲之部曲（部曲妻、客女）.xml", "对期亲之部曲的犯罪")),
+    # 子之妻＝2026-12-22 逐客体补充首批：主体视角既有表（循 殴打/过失杀伤 亲属 C 分主体文件惯例）
+    ("子之妻", ("2-亲属/7-姻亲/4-子之妻媵妾/1-子之妻.xml", "父母对子之妻的犯罪")),
 ])
 CFILES = OrderedDict((k, (os.path.join(CTAB, rel).replace(os.sep, "/"), title)) for k, (rel, title) in CFILES.items())
 
@@ -258,13 +260,13 @@ def baseline(zui, cfg):
         if not c:
             continue
         assert len(c) == 4, "基准行列数异常: " + l
-        mm = re.fullmatch("(（[^（）]+）)?(%s)（(%s)）" % ("|".join(MUDIS), states_re), c[1])
-        assert mm, "情节词形异常（应 （罪前缀）目的（状态））: " + c[1]
+        mm = re.fullmatch("(（[^（）]+）)?(%s)(?:（(%s)）)?" % ("|".join(MUDIS), states_re), c[1])
+        assert mm, "情节词形异常（应 （罪前缀）目的（（状态）可选——2026-12-22 用户裁逐客体补充行无既遂/未遂之分＝无状态后缀））: " + c[1]
         assert c[0] in OBJ_RANK, "未知客体: " + c[0]
         bare_x = c[2][1:] if c[2].startswith("皆") else c[2]  # 「皆」＝刑罚组成部分（和同相卖人），校验/映射剥皆取纯刑名
         assert bare_x in PEN_OK, "法定刑词外: " + c[2]
         assert c[3] in FATIAO_OK, "法条词外（须人工登记 FATIAO_OK）: " + c[3]
-        rows.append([c[0], mm.group(2), mm.group(3), c[2], c[3], c[1]])  # r[5]＝情节原文（含罪前缀，C 逐字镜像用）
+        rows.append([c[0], mm.group(2), mm.group(3) or "", c[2], c[3], c[1]])  # r[2]＝状态（空串＝无状态档 2026-12-22）；r[5]＝情节原文（含罪前缀，C 逐字镜像用）
     assert rows, "基准无数据行: " + cfg["base"]
     assert len(set((r[0], r[5]) for r in rows)) == len(rows), "基准 (客体,情节原文) 有重复"
     seen, cur = [], None
@@ -302,8 +304,9 @@ def b_expected(zui, rows):
     for idx, (k, mudi, state, xing, fatiao, raw) in enumerate(rows):
         bare = xing[1:] if xing.startswith("皆") else xing  # 「皆」不入 B 值列（刑罚文件＝刑名本身），按剥皆刑名映射文件
         obj = B_OBJ_FORM.get(k, k)
-        pre_m = re.match(r"^（[^（）]+）", raw)  # 罪前缀（卖人基准（略卖）/（和诱卖）），随行保留置首
-        shie = (pre_m.group(0) if pre_m else "") + "%s（%s）（%s）" % (obj, mudi, state)
+        pre_m = re.match(r"^（[^（）]+）", raw)  # 罪前缀（卖人基准（略卖）/（和诱卖）/（和同相卖）/（和卖）），随行保留置首
+        st = "（%s）" % state if state else ""  # 无状态档（2026-12-22 用户裁，如 子之妻）不带状态后缀
+        shie = (pre_m.group(0) if pre_m else "") + "%s（%s）%s" % (obj, mudi, st)
         key = (OBJ_RANK[k], idx)
         groups.setdefault(bare, []).append((key, [zui, shie, "-", fatiao]))
     out = OrderedDict()
