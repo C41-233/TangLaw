@@ -102,6 +102,7 @@ ALL_TOK = list(dict.fromkeys(
                     for t in (c.get("old_b"), c.get("old_c"), c.get("c_rename")) if t]))
 
 BASE_HDR = ["客体", "情节", "法定刑", "法条"]
+BASE_HDR_2COL = ["客体", "*", "情节", "法定刑", "法条"]  # 拆两列形（循谋杀三基准 2026-12-22 用户裁「客体需要拆两列分开」；第二列 *＝单主体、主体+动词+客体＝拆分链）
 MUDIS = ["为奴婢", "为部曲", "为妻妾子孙"]
 VICTIMS = ["凡人", "（父母卖）子", "（嫡母、继母、慈母、养父母卖）子", "子孙之妻", "他人部曲", "缌麻亲之部曲", "小功亲之部曲", "大功亲之部曲", "期亲之部曲"]  # 客体序＝config 行序（凡人@19→子@40→子孙之妻@42→部曲系@86-90）；（主体卖）子 两链＝2026-12-22 逐客体补充（拆链循 谋杀（主体谋杀）客体 先例，config 基名 子@40 定位、链序循用户给定 父母卖 在前）
 MUDI_RANK = {m: i for i, m in enumerate(MUDIS)}
@@ -259,14 +260,24 @@ def baseline(zui, cfg):
     t = table_title(L[a])
     assert t in ("", zui), "基准表 title 应缺省或为「%s」: %r" % (zui, t)
     hdr = cells(L[a + 1])
-    assert hdr == BASE_HDR, "基准表头应为 客体|情节|法定刑|法条: %r" % hdr
+    assert hdr in (BASE_HDR, BASE_HDR_2COL), "基准表头应为 客体|情节|法定刑|法条 或拆两列 客体|*|情节|法定刑|法条: %r" % hdr
+    two_col = hdr == BASE_HDR_2COL
     states_re = "|".join(cfg["states"])
     rows = []
     for l in L[a + 2:b]:
         c = cells(l)
         if not c:
             continue
-        assert len(c) == 4, "基准行列数异常: " + l
+        if two_col:
+            assert len(c) == 5, "基准行列数异常: " + l
+            if c[1] == "*":
+                k = c[0]
+            else:  # 拆分链行：键重构＝（主体卖）客体（下游 VICTIMS/CFILES/B 情形沿用括号链名）
+                assert c[1].endswith(c[0]), "拆两列第二列词形异常（应 主体+动词+客体）: " + l
+                k = "（%s）%s" % (c[1][:-len(c[0])], c[0])
+            c = [k, c[2], c[3], c[4]]
+        else:
+            assert len(c) == 4, "基准行列数异常: " + l
         mm = re.fullmatch("(（[^（）]+）)?(%s)(?:（(%s)）)?" % ("|".join(MUDIS), states_re), c[1])
         assert mm, "情节词形异常（应 （罪前缀）目的（（状态）可选——2026-12-22 用户裁逐客体补充行无既遂/未遂之分＝无状态后缀））: " + c[1]
         assert c[0] in OBJ_RANK, "未知客体: " + c[0]
