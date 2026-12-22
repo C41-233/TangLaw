@@ -102,7 +102,7 @@ ALL_TOK = list(dict.fromkeys(
 
 BASE_HDR = ["客体", "情节", "法定刑", "法条"]
 MUDIS = ["为奴婢", "为部曲", "为妻妾子孙"]
-VICTIMS = ["凡人", "部曲", "缌麻亲之部曲", "小功亲之部曲", "大功亲之部曲", "期亲之部曲", "子之妻"]  # 子之妻＝2026-12-22 逐客体补充首批（末位追加；用户裁本次客体＝子之妻，非合并词形 子孙之妻）
+VICTIMS = ["凡人", "部曲", "缌麻亲之部曲", "小功亲之部曲", "大功亲之部曲", "期亲之部曲", "子孙之妻"]  # 子孙之妻＝2026-12-22 逐客体补充首批（末位追加；合并形＝子之妻+孙之妻，config@42 用户裁——初报 子之妻 系口误后自纠）
 MUDI_RANK = {m: i for i, m in enumerate(MUDIS)}
 OBJ_RANK = {v: i for i, v in enumerate(VICTIMS)}
 B_OBJ_FORM = {"部曲": "凡人之部曲"}  # 基准裸 部曲 → B 既有投影词形；其余原样
@@ -115,18 +115,20 @@ FATIAO_OK = {"292", "292.1", "292.2", "292.3", "294"}
 # 292＝略人＋卖人（略卖）行；292.1＝和诱人＋卖人（和诱卖）凡人行（2026-12-21 用户改定）；292.2＝卖人（和同相卖）凡人行；292.3＝诸罪 部曲系行；294＝卖人 子之妻（略卖）（和卖）行（2026-12-22 用户裁）
 # 基准出现过的法条；新增须人工确认后登记
 
-# C 落点（镜像文件）：基准客体 -> (相对 CTAB 路径, 表 title)——两罪共用
+# C 落点（镜像文件）：基准客体 -> [(相对 CTAB 路径, 表 title), ...]（多文件＝合并客体同值复制）——三罪共用
 CFILES = OrderedDict([
-    ("凡人", ("1-凡人.xml", "对凡人的犯罪")),
-    ("部曲", ("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/-.xml", "良人对他人部曲的犯罪")),
-    ("缌麻亲之部曲", ("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/1-缌麻亲之部曲（部曲妻、客女）.xml", "对缌麻亲之部曲的犯罪")),
-    ("小功亲之部曲", ("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/2-小功亲之部曲（部曲妻、客女）.xml", "对小功亲之部曲的犯罪")),
-    ("大功亲之部曲", ("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/3-大功亲之部曲（部曲妻、客女）.xml", "对大功亲之部曲的犯罪")),
-    ("期亲之部曲", ("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/4-期亲之部曲（部曲妻、客女）.xml", "对期亲之部曲的犯罪")),
-    # 子之妻＝2026-12-22 逐客体补充首批：主体视角既有表（循 殴打/过失杀伤 亲属 C 分主体文件惯例）
-    ("子之妻", ("2-亲属/7-姻亲/4-子之妻媵妾/1-子之妻.xml", "父母对子之妻的犯罪")),
+    ("凡人", [("1-凡人.xml", "对凡人的犯罪")]),
+    ("部曲", [("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/-.xml", "良人对他人部曲的犯罪")]),
+    ("缌麻亲之部曲", [("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/1-缌麻亲之部曲（部曲妻、客女）.xml", "对缌麻亲之部曲的犯罪")]),
+    ("小功亲之部曲", [("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/2-小功亲之部曲（部曲妻、客女）.xml", "对小功亲之部曲的犯罪")]),
+    ("大功亲之部曲", [("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/3-大功亲之部曲（部曲妻、客女）.xml", "对大功亲之部曲的犯罪")]),
+    ("期亲之部曲", [("3-良贱/3-部曲（部曲妻、客女）/2-他人部曲（部曲妻、客女）/4-期亲之部曲（部曲妻、客女）.xml", "对期亲之部曲的犯罪")]),
+    # 子孙之妻＝2026-12-22 逐客体补充（合并形＝子之妻+孙之妻，config@42 用户裁）：主体视角既有表各复制同值
+    # （循 殴打/过失杀伤 亲属 C 分主体文件惯例；C 行内容不含客体词，两文件行值相同）
+    ("子孙之妻", [("2-亲属/7-姻亲/4-子之妻媵妾/1-子之妻.xml", "父母对子之妻的犯罪"),
+                  ("2-亲属/7-姻亲/5-孙（曾孙、玄孙）之妻媵妾/1-孙（曾孙、玄孙）之妻.xml", "祖父母对孙（曾孙、玄孙）之妻的犯罪")]),
 ])
-CFILES = OrderedDict((k, (os.path.join(CTAB, rel).replace(os.sep, "/"), title)) for k, (rel, title) in CFILES.items())
+CFILES = OrderedDict((k, [(os.path.join(CTAB, rel).replace(os.sep, "/"), t) for rel, t in locs]) for k, locs in CFILES.items())
 
 
 # ---------- 基础 ----------
@@ -377,70 +379,71 @@ def b_plan(zui, cfg, rows):
 # ---------- C 计划 ----------
 def c_plan(zui, cfg, rows):
     plan, skips = OrderedDict(), []
-    for k, (p, title) in CFILES.items():
-        L = read(p)
-        hit = [ab for ab in table_spans(L, p) if table_title(L[ab[0]]) == title]
-        if not hit:
-            skips.append("C %s 无表「%s」，SKIP" % (p, title))
-            continue
-        assert len(hit) == 1, "C 表「%s」未唯一定位: %s @ %s" % (title, k, p)
-        a, b = hit[0]
-        hdr = cells(L[a + 1])
-        assert hdr in (["罪行", "*", "法定刑", "法条"], ["罪行", "*", "法定刑", "十恶", "法条"]), \
-            "C 表头词形异常: %r @ %s" % (hdr, p)
-        shie_col = ["-"] if "十恶" in hdr else []
-        tgt = c_expected(zui, rows, shie_col).get(k, [])
-        if not tgt:
-            skips.append("C %s 基准无客体 %s，SKIP" % (p, k))
-            continue
-        body_rows = [L[i] for i in range(a + 2, b) if cells(L[i])]
-        target = col_targets(body_rows, len(tgt[0]))
-        rn = cfg.get("c_rename")
-        idx = [i for i in range(a + 2, b)
-               if col0(L[i]) == zui or (rn and col0(L[i]) == rn)]
-        oc = cfg.get("old_c")
-        old_idx = [i for i in range(a + 2, b) if oc and col0(L[i]) == oc]
-        if idx:
-            assert idx == list(range(idx[0], idx[0] + len(idx))), zui + " 行不连续 " + p
-            old = [L[i] for i in idx]
-            cur = [cells(o) for o in old]
-            if cur == tgt:
-                new = list(old)
-            elif len(old) == len(tgt):
-                new = [substitute(o, v) for o, v in zip(old, tgt)]
-            else:
-                new = [old[j] if j < len(old) and cells(old[j]) == tgt[j] else flow_mkline(tgt[j], target)
-                       for j in range(len(tgt))]
-            plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "repair", "idx": idx, "new": new, "n": len(tgt)})
-        elif old_idx:
-            assert old_idx == list(range(old_idx[0], old_idx[0] + len(old_idx))), (oc or "?") + " 行不连续 " + p
-            pos = old_idx[-1] + 1
-            ins = [flow_mkline(v, target) for v in tgt]
-            block = [""] + ins if pos < len(L) and not cells(L[pos]) else [""] + ins + [""]
-            plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "insert", "pos": pos, "block": block, "n": len(tgt)})
-        else:
-            ins = [flow_mkline(v, target) for v in tgt]
-            cn = cfg.get("c_next")
-            nx = [i for i in range(a + 2, b) if cn and col0(L[i]) == cn]
-            if nx:  # 插 c_next 罪块之前（略卖→和诱人 前、和诱卖→和同相卖人 前）
-                plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "insert", "pos": nx[0], "block": ins + [""], "n": len(tgt)})
+    for k, locs in CFILES.items():
+        for p, title in locs:
+            L = read(p)
+            hit = [ab for ab in table_spans(L, p) if table_title(L[ab[0]]) == title]
+            if not hit:
+                skips.append("C %s 无表「%s」，SKIP" % (p, title))
                 continue
-            # 按法条序插第一个更大法条罪组之前；组末则追加
-            maxf = max(float(v[-1]) for v in tgt)
-            groups, cur = [], []
-            for i in range(a + 2, b):
-                if cells(L[i]):
-                    if cur and i != cur[-1] + 1:
-                        groups.append(cur)
-                        cur = []
-                    cur.append(i)
-            if cur:
-                groups.append(cur)
-            nxt = next((g[0] for g in groups if float(cells(L[g[0]])[-1]) > maxf), None)
-            if nxt is not None:
-                plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "insert", "pos": nxt, "block": ins + [""], "n": len(tgt)})
+            assert len(hit) == 1, "C 表「%s」未唯一定位: %s @ %s" % (title, k, p)
+            a, b = hit[0]
+            hdr = cells(L[a + 1])
+            assert hdr in (["罪行", "*", "法定刑", "法条"], ["罪行", "*", "法定刑", "十恶", "法条"]), \
+                "C 表头词形异常: %r @ %s" % (hdr, p)
+            shie_col = ["-"] if "十恶" in hdr else []
+            tgt = c_expected(zui, rows, shie_col).get(k, [])
+            if not tgt:
+                skips.append("C %s 基准无客体 %s，SKIP" % (p, k))
+                continue
+            body_rows = [L[i] for i in range(a + 2, b) if cells(L[i])]
+            target = col_targets(body_rows, len(tgt[0]))
+            rn = cfg.get("c_rename")
+            idx = [i for i in range(a + 2, b)
+                   if col0(L[i]) == zui or (rn and col0(L[i]) == rn)]
+            oc = cfg.get("old_c")
+            old_idx = [i for i in range(a + 2, b) if oc and col0(L[i]) == oc]
+            if idx:
+                assert idx == list(range(idx[0], idx[0] + len(idx))), zui + " 行不连续 " + p
+                old = [L[i] for i in idx]
+                cur = [cells(o) for o in old]
+                if cur == tgt:
+                    new = list(old)
+                elif len(old) == len(tgt):
+                    new = [substitute(o, v) for o, v in zip(old, tgt)]
+                else:
+                    new = [old[j] if j < len(old) and cells(old[j]) == tgt[j] else flow_mkline(tgt[j], target)
+                           for j in range(len(tgt))]
+                plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "repair", "idx": idx, "new": new, "n": len(tgt)})
+            elif old_idx:
+                assert old_idx == list(range(old_idx[0], old_idx[0] + len(old_idx))), (oc or "?") + " 行不连续 " + p
+                pos = old_idx[-1] + 1
+                ins = [flow_mkline(v, target) for v in tgt]
+                block = [""] + ins if pos < len(L) and not cells(L[pos]) else [""] + ins + [""]
+                plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "insert", "pos": pos, "block": block, "n": len(tgt)})
             else:
-                plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "insert", "pos": b, "block": [""] + ins, "n": len(tgt)})
+                ins = [flow_mkline(v, target) for v in tgt]
+                cn = cfg.get("c_next")
+                nx = [i for i in range(a + 2, b) if cn and col0(L[i]) == cn]
+                if nx:  # 插 c_next 罪块之前（卖人→殴打 前；C 行内容不含客体词，合并客体各文件同值）
+                    plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "insert", "pos": nx[0], "block": ins + [""], "n": len(tgt)})
+                    continue
+                # 按法条序插第一个更大法条罪组之前；组末则追加
+                maxf = max(float(v[-1]) for v in tgt)
+                groups, cur = [], []
+                for i in range(a + 2, b):
+                    if cells(L[i]):
+                        if cur and i != cur[-1] + 1:
+                            groups.append(cur)
+                            cur = []
+                        cur.append(i)
+                if cur:
+                    groups.append(cur)
+                nxt = next((g[0] for g in groups if float(cells(L[g[0]])[-1]) > maxf), None)
+                if nxt is not None:
+                    plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "insert", "pos": nxt, "block": ins + [""], "n": len(tgt)})
+                else:
+                    plan.setdefault(p, []).append({"zui": zui, "k": k, "title": title, "kind": "insert", "pos": b, "block": [""] + ins, "n": len(tgt)})
     return plan, skips
 
 
