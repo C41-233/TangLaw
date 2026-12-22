@@ -103,7 +103,7 @@ ALL_TOK = list(dict.fromkeys(
 
 BASE_HDR = ["客体", "情节", "法定刑", "法条"]
 MUDIS = ["为奴婢", "为部曲", "为妻妾子孙"]
-VICTIMS = ["凡人", "子孙之妻", "他人部曲", "缌麻亲之部曲", "小功亲之部曲", "大功亲之部曲", "期亲之部曲"]  # 客体序＝config 行序（2026-12-22 用户纠「优先级已修改，你应正确排序」＝凡人@19→子孙之妻@42→部曲系@86-90；新客体按 config 行序定位，末位追加旧口径作废）
+VICTIMS = ["凡人", "（父母卖）子", "（嫡母、继母、慈母、养父母卖）子", "子孙之妻", "他人部曲", "缌麻亲之部曲", "小功亲之部曲", "大功亲之部曲", "期亲之部曲"]  # 客体序＝config 行序（凡人@19→子@40→子孙之妻@42→部曲系@86-90）；（主体卖）子 两链＝2026-12-22 逐客体补充（拆链循 谋杀（主体谋杀）客体 先例，config 基名 子@40 定位、链序循用户给定 父母卖 在前）
 MUDI_RANK = {m: i for i, m in enumerate(MUDIS)}
 OBJ_RANK = {v: i for i, v in enumerate(VICTIMS)}
 B_OBJ_FORM = {}  # 基准裸 部曲→凡人之部曲 旧映射已废（2026-12-22 用户裁 客体改名 他人部曲，B 直用基准词形）；其余原样
@@ -128,6 +128,10 @@ CFILES = OrderedDict([
     # （循 殴打/过失杀伤 亲属 C 分主体文件惯例；C 行内容不含客体词，两文件行值相同）
     ("子孙之妻", [("2-亲属/7-姻亲/4-子之妻媵妾/1-子之妻.xml", "父母对子之妻的犯罪"),
                   ("2-亲属/7-姻亲/5-孙（曾孙、玄孙）之妻媵妾/1-孙（曾孙、玄孙）之妻.xml", "祖父母对孙（曾孙、玄孙）之妻的犯罪")]),
+    # （主体卖）子 两链＝2026-12-22 逐客体补充：C 循 谋杀拆链「主体对完整名的犯罪」表路由——
+    # 两表同在 2-子女/-.xml（父母对子女的犯罪／嫡母、继母、慈母、养父母对子女的犯罪）
+    ("（父母卖）子", [("2-亲属/1-父母子女/2-子女/-.xml", "父母对子女的犯罪")]),
+    ("（嫡母、继母、慈母、养父母卖）子", [("2-亲属/1-父母子女/2-子女/-.xml", "嫡母、继母、慈母、养父母对子女的犯罪")]),
 ])
 CFILES = OrderedDict((k, [(os.path.join(CTAB, rel).replace(os.sep, "/"), t) for rel, t in locs]) for k, locs in CFILES.items())
 
@@ -646,9 +650,13 @@ def verify(sel):
             for fn in files:
                 if fn.endswith(".xml"):
                     p = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
-                    seq = [r[0] for r in _family_runs(peek(p))]
-                    if seq and seq != [z for z in FAMILY_ORDER if z in seq]:
-                        bad.append(p + ": " + " ".join(seq))
+                    L = peek(p)
+                    if not any(l.startswith("<x-table") for l in L):
+                        continue  # 无 x-table 文件（如 6-上请.xml）跳过
+                    for a0, b0 in table_spans(L, p):  # 逐表断言（一文件多主体表各含族块，2026-12-22 卖子两链先例）
+                        seq = [r[0] for r in _family_runs(L[a0:b0 + 1])]
+                        if seq and seq != [z for z in FAMILY_ORDER if z in seq]:
+                            bad.append("%s@%d: %s" % (p, a0, " ".join(seq)))
     assert not bad, "292 族组序偏离基准表序: %r" % bad
     n_rows = sum(len(d["rows"]) for d in data.values())
     nbf = len(set(sum([list(d["bp"]) for d in data.values()], [])))
