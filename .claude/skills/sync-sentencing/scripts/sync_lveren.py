@@ -1,43 +1,38 @@
 ﻿# -*- coding: utf-8 -*-
-"""sync_lveren.py —— 略人／和诱人 全链路同步（sync-sentencing 可复用脚本）
+"""sync_lveren.py —— 292-拐卖人（略人／和诱人／卖人）全链路同步（sync-sentencing 可复用脚本）
 
 以罪刑表 `292-拐卖人/` 下**合并单表**（title 缺省或罪名，表头 客体|情节|法定刑|法条，
-情节列＝目的（状态）复合词形）为基准：
+情节列＝（罪前缀）目的（状态）复合词形）为基准：
 - 略人  ← `1-略人.xml`（2026-12-21 用户定为略人基准）
 - 和诱人 ← `2-和诱人.xml`（2026-12-21 用户定为和诱人基准）
-- 和同相卖人 ← `4-和同相卖人.xml`（2026-12-21 合并 f048ae02；状态词＝已售/未售；
-  律文「皆」系刑罚组成部分〔2026-12-21 用户裁「皆是刑罚的一部分，必须加回」〕，
-  基准 36 格带「皆」，合并时曾误剥已恢复）
 - 卖人 ← `3-卖人.xml`（2026-12-21 合并 691a48a6＋法条改定 448a72cc；**罪名＝卖人**
-  〔用户再强调〕）：情节列＝（略卖）/（和诱卖）消歧前缀＋目的（状态）〔用户指定词形
+  〔用户再强调〕；2026-12-22 手段归一 b3f36460：`4-和同相卖人.xml` 删除，和同相卖 36 行
+  以（和同相卖）前缀作为与（略卖）/（和诱卖）**同位阶手段**并入——114 行＝每客体组内
+  略卖→和诱卖→和同相卖）：情节列＝三消歧前缀＋目的（状态）〔用户指定词形
   「（略卖）为奴婢（既遂）」〕，前缀随行保留——C 情节列逐字镜像含前缀，B 情形列＝
   前缀＋客体（目的）（状态）＝（略卖）凡人（为奴婢）（既遂）式、罪行列＝卖人；
-  插入锚 B=b_after（和诱人 组后）、C=c_next（和同相卖人 块前）——两锚同位＝和诱人 之后；
-  族序按基准表文件序＝略人→和诱人→卖人→和同相卖人（`reorder` 动作强制，
-  2026-12-21 用户裁「这4个罪本身的顺序 按照 基准表的顺序」）。
-`purge` 动作（2026-12-21 用户令）：略卖/和诱卖 严名行落地后，删除历史合称行
-略（卖）人/和诱（卖）人（B）与 略（卖）/和诱（卖）（C）——被 略人/和诱人/略卖/和诱卖
-四严名行取代；整块删除并清一侧相邻空行，断言全树零残留。
-略人／和诱人：在 B/C **单独新增** 严名行（2026-12-21 用户两裁）：罪行严格写作
-「略人」／「和诱人」（B/C 同名）；既有 略（卖）/略（卖）人、和诱（卖）/和诱（卖）人
-行＝历史合称词形（略人＋略卖人、和诱人＋和诱卖人），**零触碰**（脚本仅断言==HEAD），
-略卖／和诱卖后续另行处理、不入本脚本。
-和同相卖人：无合称词形。B 侧既有行已为严名「和同相卖人」（28 行/7 刑罚文件，缺 8 行
-＋杖一百 文件「期亲之部曲（为部曲）（未售）」旧行系历史错位），按基准全量补齐与纠位；
-C 侧既有「和同相卖」（旧惯例去「人」，非合称、值面同基准）＝**同罪旧形，就地改名**为
-「和同相卖人」并随基准归一（「皆」随基准保留），与合称零触碰机制不同。
-「皆」存于基准与 C 镜像；B 刑罚文件值列＝刑名本身无「皆」位，按剥皆刑名映射文件。
+  和同相卖 行状态词＝已售/未售、法定刑律文「皆」＝刑罚组成部分〔2026-12-21 用户裁
+  「皆是刑罚的一部分，必须加回」〕，存于基准与 C 镜像；B 刑罚文件值列＝刑名本身
+  无「皆」位，按剥皆刑名映射文件。
+  插入锚 B=b_after（和诱人 组后）→b_next（殴打 组前）、C=c_next（殴打 块前）→法条序兜底；
+  族序＝基准表文件序 略人→和诱人→卖人（`reorder` 动作强制，2026-12-21 用户裁
+  「这4个罪本身的顺序 按照 基准表的顺序」）。
+`purge` 动作（2026-12-21 用户令）：删除历史合称行 略（卖）人/和诱（卖）人（B）与
+略（卖）/和诱（卖）（C）——已被 略人/和诱人 严名行取代；已清，全树零残留。
+`absorb` 动作（2026-12-22 用户令「将和同相卖作为与略卖、和诱卖同位阶的手段并入卖人」）：
+删除独立罪「和同相卖人」旧行（B 9 刑罚文件 36 行）与旧块（C 6 客体文件 36 行）——
+被 卖人（和同相卖）前缀行取代；整块删除并清一侧相邻空行，断言全树零残留。
+略人／和诱人：罪行严格写作「略人」／「和诱人」（2026-12-21 用户两裁）。
 
-- B `src/附录/4-量刑表`：情形词形＝首状态省略标注〔略人/和诱人＝既遂、和同相卖人＝已售〕
-  ／次状态显式后缀〔未遂/未售〕／其余脱目的〔致伤|致死，仅略人有伤死档；多目的同值
-  并一行〕；裸 部曲→凡人之部曲；十恶恒 -；组内行序＝目的rank（为奴婢→为部曲→
-  为妻妾子孙）→状态rank（各罪 states 序）→客体rank（凡人→部曲→缌麻→小功→大功→
-  期亲）〔现态全部组实证归纳；2026-12-21 勘误：状态先于客体〕。
-  插入位＝既有组之后/就地修复（略人→和诱（卖）人、和诱人→和同相卖人 为兜底锚）；
-  和同相卖人 兜底锚＝殴打（杖九十/杖八十 无既有组时插 殴打 组之前）。
-- C `src/附录/5-尊卑相犯`：其余列逐行镜像基准（情节含（既遂）/（已售）逐字保留）；列数
-  随该表表头（4 列无十恶／5 列十恶＝-）。插入位＝既有合称块之后（无则按法条序插下一
-  罪组之前，如 1-凡人.xml 略人 插 诅咒(264) 与 殴打(302) 之间；组末则追加）。
+- B `src/附录/4-量刑表`：情形词形＝前缀＋客体（目的）（状态）**全状态显式**（2026-12-21
+  用户裁「必须以基准表逐行一致，不多不少，每行逐字一致 仅允许括号方式不同」——
+  既遂/已售 亦不省略、目的不脱、同值不并档，与基准行 1:1）；裸 部曲→凡人之部曲；
+  十恶恒 -；组内行序＝客体rank→基准行现序〔2026-12-21 用户裁「先客体顺序 后基准表
+  顺序」，历史 目的→状态→客体 组序作废〕。
+  插入位＝既有组之后/就地修复；无组时 b_after（和诱人）→b_next（殴打）兜底锚。
+- C `src/附录/5-尊卑相犯`：其余列逐行镜像基准（情节含前缀/（既遂）/（已售）逐字保留）；
+  列数随该表表头（4 列无十恶／5 列十恶＝-）。插入位＝c_next（殴打 块前，无则按法条序
+  插下一罪组之前；组末则追加）。
 - 落点 CFILES＝1-凡人.xml「对凡人的犯罪」＋ 3-良贱/3-部曲（部曲妻、客女）/
   2-他人部曲（部曲妻、客女） 下 5 文件（部曲→「良人对他人部曲的犯罪」表、其余单表
   「对X的犯罪」）。落盘保形幂等：值面全同→原行字节保留；同行数只换值→槽位替换；
@@ -45,11 +40,12 @@ C 侧既有「和同相卖」（旧惯例去「人」，非合称、值面同基
   align 强改）。
 
 用法（仓库根执行）：
-  python .claude/skills/sync-sentencing/scripts/sync_lveren.py plan [--zui 略人|和诱人|和同相卖人|卖人]
-  python .claude/skills/sync-sentencing/scripts/sync_lveren.py apply [--zui 略人|和诱人|和同相卖人|卖人]
-  python .claude/skills/sync-sentencing/scripts/sync_lveren.py verify [--zui 略人|和诱人|和同相卖人|卖人]
+  python .claude/skills/sync-sentencing/scripts/sync_lveren.py plan [--zui 略人|和诱人|卖人]
+  python .claude/skills/sync-sentencing/scripts/sync_lveren.py apply [--zui 略人|和诱人|卖人]
+  python .claude/skills/sync-sentencing/scripts/sync_lveren.py verify [--zui 略人|和诱人|卖人]
   python .claude/skills/sync-sentencing/scripts/sync_lveren.py purge
-缺省四罪依次处理，任一罪 FAIL 则退出码 1。基准变更（改值/加行）后重跑 plan→apply→verify。
+  python .claude/skills/sync-sentencing/scripts/sync_lveren.py absorb
+缺省三罪依次处理，任一罪 FAIL 则退出码 1。基准变更（改值/加行）后重跑 plan→apply→verify。
 """
 import os
 import re
@@ -68,43 +64,38 @@ BDIR = "src/附录/3-罪刑表/7-贼盗律/292-拐卖人"
 BTAB = "src/附录/4-量刑表"
 CTAB = "src/附录/5-尊卑相犯"
 
-# 三罪配置：zui=严名（B/C 罪行列）；base=基准文件；old_b/old_c=历史合称词形（零触碰，
-# 无则 None）；c_rename=C 侧同罪旧词形（就地改名归一，非零触碰）；states=基准情节
-# 状态域（首＝省略标注态、次＝显式后缀态）；b_next=B 层兜底锚（无既有组时插该罪组之前）
+# 三罪配置：zui=严名（B/C 罪行列）；base=基准文件；old_b/old_c=历史合称词形（已 purge
+# ＝留档）；states=基准情节状态域；b_after/b_next=B 层插入锚；c_next=C 层插入锚
 CRIMES = OrderedDict([
     ("略人", dict(
         base=os.path.join(BDIR, "1-略人.xml").replace(os.sep, "/"),
         old_b="略（卖）人", old_c="略（卖）",
         states=["既遂", "未遂", "致伤", "致死"],
-        b_next="和诱（卖）人",
+        b_next="和诱人",
     )),
     ("和诱人", dict(
         base=os.path.join(BDIR, "2-和诱人.xml").replace(os.sep, "/"),
         old_b="和诱（卖）人", old_c="和诱（卖）",
         states=["既遂", "未遂"],
-        b_next="和同相卖人",
+        b_next="卖人",
     )),
-    ("和同相卖人", dict(
-        base=os.path.join(BDIR, "4-和同相卖人.xml").replace(os.sep, "/"),
-        old_b=None, old_c=None,
-        c_rename="和同相卖",  # C 侧旧去「人」词形＝同罪旧形，就地改名（2026-12-21）
-        states=["已售", "未售"],
-        b_next="殴打",
-    )),
-    # 3-卖人.xml＝单罪「卖人」基准（用户 2026-12-21 再强调罪名＝卖人）：情节列＝
-    # （略卖）/（和诱卖）消歧前缀＋目的（状态），前缀随行保留——C 情节列逐字镜像含前缀，
-    # B 情形列＝前缀＋客体（目的）（状态）＝（略卖）凡人（为奴婢）（既遂）式
+    # 3-卖人.xml＝单罪「卖人」基准（用户 2026-12-21 再强调罪名＝卖人；2026-12-22 手段
+    # 归一 b3f36460：4-和同相卖人.xml 删除，和同相卖 36 行以（和同相卖）前缀并入，
+    # 独立罪 除名——absorb 动作删其旧行/块）：情节列＝（略卖）/（和诱卖）/（和同相卖）
+    # 消歧前缀＋目的（状态），前缀随行保留——C 情节列逐字镜像含前缀，B 情形列＝
+    # 前缀＋客体（目的）（状态）；和同相卖 行状态词＝已售/未售、「皆」随基准
     ("卖人", dict(
         base=os.path.join(BDIR, "3-卖人.xml").replace(os.sep, "/"),
         old_b=None, old_c=None,
-        states=["既遂", "未遂", "致伤", "致死"],
-        b_after="和诱人",   # 族序按基准表文件序：插 和诱人 组之后（略人→和诱人→卖人→和同相卖人）
-        c_next="和同相卖人",  # 插 和同相卖人 块之前＝和诱人 之后（与 B 同位）
-        b_next="和同相卖人",
+        states=["既遂", "未遂", "致伤", "致死", "已售", "未售"],
+        b_after="和诱人",   # 族序按基准表文件序：插 和诱人 组之后（略人→和诱人→卖人）
+        c_next="殴打",       # 无既有块时插 殴打 块前（族尾）；再兜底＝法条序
+        b_next="殴打",
     )),
 ])
 FAMILY_ORDER = [z for z in sorted(CRIMES, key=lambda z: os.path.basename(CRIMES[z]["base"]))]
-# 族序＝基准表文件序（1-略人→2-和诱人→3-卖人→4-和同相卖人；2026-12-21 用户裁「这4个罪本身的顺序 按照 基准表的顺序」，reorder 动作强制）
+# 族序＝基准表文件序（1-略人→2-和诱人→3-卖人；2026-12-21 用户裁「这4个罪本身的顺序
+# 按照 基准表的顺序」，reorder 动作强制；2026-12-22 手段归一后＝三罪）
 ALL_TOK = list(dict.fromkeys(
     list(CRIMES) + [t for c in CRIMES.values()
                     for t in (c.get("old_b"), c.get("old_c"), c.get("c_rename")) if t]))
@@ -121,7 +112,7 @@ LADDER = ["笞一十", "笞二十", "笞三十", "笞四十", "笞五十",
           "流二千里", "流二千五百里", "流三千里", "绞", "斩"]
 PEN_OK = set(LADDER)          # 刑名阶梯；和同相卖人 基准带律文「皆」前缀（2026-12-21 用户裁「皆是刑罚的一部分」），校验/B 文件映射均剥皆取纯刑名
 FATIAO_OK = {"292", "292.1", "292.2", "292.3"}
-# 292＝略人；292.1＝和诱 凡人行（2026-12-21 用户改定）；292.2＝和同相卖 凡人行；292.3＝诸罪 部曲系行
+# 292＝略人＋卖人（略卖）行；292.1＝和诱人＋卖人（和诱卖）凡人行（2026-12-21 用户改定）；292.2＝卖人（和同相卖）凡人行；292.3＝诸罪 部曲系行
 # 基准出现过的法条；新增须人工确认后登记
 
 # C 落点（镜像文件）：基准客体 -> (相对 CTAB 路径, 表 title)——两罪共用
@@ -606,8 +597,8 @@ def verify(sel):
                 note = "（%s %d 行零触碰）" % (ob, len(now_old))
             else:
                 note = "（无合称词形）"
-            keep = [l for l in L if not crime_tok(l) and cells(l)]
-            keep_h = [l for l in H if not crime_tok(l) and cells(l)]
+            keep = [l for l in L if not crime_tok(l) and col0(l) not in ABSORB_TOKS and cells(l)]
+            keep_h = [l for l in H if not crime_tok(l) and col0(l) not in ABSORB_TOKS and cells(l)]
             assert keep == keep_h, "非目标行被改 " + p
             print("B OK", p, sum(bl["n"] for bl in blocks), "行" + note)
         for p, blocks in d["cp"].items():
@@ -635,8 +626,8 @@ def verify(sel):
             if rn:
                 assert not [l for l in L if col0(l) == rn], \
                     "C 旧形「%s」未全部改名（应零残留）: %s" % (rn, p)
-            keep = [l for l in L if not crime_tok(l) and cells(l)]
-            keep_h = [l for l in H if not crime_tok(l) and cells(l)]
+            keep = [l for l in L if not crime_tok(l) and col0(l) not in ABSORB_TOKS and cells(l)]
+            keep_h = [l for l in H if not crime_tok(l) and col0(l) not in ABSORB_TOKS and cells(l)]
             assert keep == keep_h, "非目标行被改 " + p
             print("C OK", p, note,
                   "；".join("%s %d 行" % (bl["title"], bl["n"]) for bl in blocks))
@@ -651,7 +642,7 @@ def verify(sel):
                     seq = [r[0] for r in _family_runs(peek(p))]
                     if seq and seq != [z for z in FAMILY_ORDER if z in seq]:
                         bad.append(p + ": " + " ".join(seq))
-    assert not bad, "四罪组序偏离基准表序: %r" % bad
+    assert not bad, "292 族组序偏离基准表序: %r" % bad
     n_rows = sum(len(d["rows"]) for d in data.values())
     nbf = len(set(sum([list(d["bp"]) for d in data.values()], [])))
     ncf = len(set(sum([list(d["cp"]) for d in data.values()], [])))
@@ -659,9 +650,15 @@ def verify(sel):
           (n_rows, nb, nbf, nc, ncf))
 
 
-# ---------- 合称行删除（2026-12-21 用户令：略卖/和诱卖 严名行落地后，删除历史合称行） ----------
-COMPOUND_B = ["略（卖）人", "和诱（卖）人"]  # 历史合称词形＝略人＋略卖人／和诱人＋和诱卖人，被四严名行取代
+# ---------- 行删除动作（整块删除＋清一侧相邻空行，断言全树零残留） ----------
+COMPOUND_B = ["略（卖）人", "和诱（卖）人"]  # 历史合称词形＝略人＋略卖人／和诱人＋和诱卖人（2026-12-21 用户令 purge，已清＝留档）
 COMPOUND_C = ["略（卖）", "和诱（卖）"]
+# 吸收式废止（2026-12-22 用户令「将和同相卖作为与略卖、和诱卖同位阶的手段并入卖人」）：
+# 独立罪「和同相卖人」旧行/块，被 卖人（和同相卖）前缀行取代（C 侧 36 行系 2026-12-21
+# c_rename 后的 和同相卖人 形；B 侧 36 行散布 9 刑罚文件）
+ABSORB_B = ["和同相卖人"]
+ABSORB_C = ["和同相卖人"]
+ABSORB_TOKS = set(ABSORB_B) | set(ABSORB_C)
 
 
 def del_blocks(L, idxs):
@@ -701,11 +698,10 @@ def scan_tokens(toks):
     return out
 
 
-def purge():
-    toks = set(COMPOUND_B) | set(COMPOUND_C)
+def purge_tokens(toks, label):
     hits = scan_tokens(toks)
     if not hits:
-        print("无合称行可删（已清）")
+        print("无可删行（已清：%s）" % label)
         return
     for p, _ in hits:
         assert git_status(p) == b"", "目标文件有未提交改动，先提交或还原: " + p
@@ -719,13 +715,22 @@ def purge():
         nrow += len(idx)
         print("PURGE", p, len(idx), "行")
     rest = scan_tokens(toks)
-    assert not rest, "删后仍残留合称行: %r" % rest
-    print("PURGE DONE：%d 文件、%d 合称行删除（略（卖）人/和诱（卖）人/略（卖）/和诱（卖））；全树零残留" % (nfile, nrow))
+    assert not rest, "删后仍残留: %r" % rest
+    print("PURGE DONE：%d 文件、%d 行删除（%s）；全树零残留" % (nfile, nrow, label))
 
 
-# ---------- 族间序（2026-12-21 用户裁：四罪本身的顺序按照基准表文件序） ----------
+def purge():
+    purge_tokens(set(COMPOUND_B) | set(COMPOUND_C),
+                 "历史合称行 略（卖）人/和诱（卖）人/略（卖）/和诱（卖）")
+
+
+def absorb():
+    purge_tokens(ABSORB_TOKS, "独立罪 和同相卖人 旧行/块（已被 卖人（和同相卖）行取代）")
+
+
+# ---------- 族间序（2026-12-21 用户裁：各罪本身的顺序按照基准表文件序） ----------
 def _family_runs(L):
-    """行列表内四罪块（连续行段）-> [[罪, [行号...]], ...]（按出现序）。"""
+    """行列表内 292 族罪块（连续行段）-> [[罪, [行号...]], ...]（按出现序）。"""
     runs = []
     for i, l in enumerate(L):
         c = cells(l)
@@ -781,7 +786,7 @@ def main():
     sel = None
     if "--zui" in argv:
         i = argv.index("--zui")
-        assert i + 1 < len(argv), "--zui 需要罪名参数（略人|和诱人|和同相卖人）"
+        assert i + 1 < len(argv), "--zui 需要罪名参数（略人|和诱人|卖人）"
         sel = [argv[i + 1]]
         assert sel[0] in CRIMES, "--zui 未登记罪: " + sel[0]
     if cmd == "plan":
@@ -792,6 +797,8 @@ def main():
         verify(sel)
     elif cmd == "purge":
         purge()
+    elif cmd == "absorb":
+        absorb()
     elif cmd == "reorder":
         reorder()
     else:
